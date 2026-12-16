@@ -2,10 +2,10 @@ name: 'Siri 智联'
 desc: '把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，每一项都能单独开关。支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。密钥和模型名可以在覆写参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。状态看首页的磁贴。'
 author: 'baby, Chenn5'
 homepage: 'https://github.com/Chenn5/Siri-LLM'
-icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/docs/icon.png'
+icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/docs/icon.png'
 category: 'AI'
 date: '2026-12-16'
-version: '2.4.0'
+version: '2.5.0'
 arguments-version: 1
 arguments:
   Provider:
@@ -267,7 +267,7 @@ http:
       name: SiriZhiLian.web
       type: request
       require-body: true
-      max-size: 262144
+      max-size: 350000
       timeout: 70
       argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
 
@@ -283,17 +283,17 @@ tiles:
 
 script-providers:
   SiriZhiLian.request:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.request.js
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/dist/SiriZhiLian.request.js
     interval: 86400
   SiriZhiLian.account:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.account.js
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/dist/SiriZhiLian.account.js
     interval: 86400
   SiriZhiLian.image:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.image.js
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/dist/SiriZhiLian.image.js
     interval: 86400
   SiriZhiLian.web:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.web.js
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/dist/SiriZhiLian.web.js
     interval: 86400
   SiriZhiLian.panel:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.panel.js
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/76c6d09178603abd55f4dedac4662c17da99c464/dist/SiriZhiLian.panel.js
     interval: 86400

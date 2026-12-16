@@ -2,6 +2,8 @@
 
 ## 命令和目录
 
+构建与测试使用 Node.js 20.19.0 或更高版本。
+
 ```bash
 npm ci                           # 安装锁定的依赖
 npm test                         # 全部测试（不会访问外网）
@@ -35,6 +37,8 @@ src/notify.mjs       发通知（$notification，Quantumult X 用 $notify；发�
 src/web.mjs          设置面板脚本：路由、入口跳转、令牌和跨站检查
 src/web-api.mjs      设置面板的后端接口（状态、保存、测试、模型列表、画图测试、余额……）
 src/web-auth.mjs     设置面板的访问令牌
+src/web-post.mjs     浏览器检查本机接管并加密提交
+src/web-seal.mjs     本机接收一次性密钥、验证并解密请求
 src/web-page.mjs     设置面板的页面外壳、响应头（内容安全策略）、提示页
 src/web-client.mjs   设置面板的网页端程序（在手机浏览器里运行；页面直接用它的源码）
 src/web-glass.mjs    设置面板的主题切换和 Safari 顶栏颜色（在手机浏览器里运行；页面直接用它的源码）
@@ -82,7 +86,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 - 四个工具的差别只在三处：配置文件的写法（`src/module.mjs`）、脚本交出结果的方式（`src/log.mjs` 的 `complete`）、存储删除和二进制请求（`src/deps.mjs`）。本地回复统一写成 Surge 的 `{response:{…}}`，放行统一写成 `{}`，由 `complete` 转成各工具认的格式。
 - 模块参数、`argument=`、代码三处都由 `src/arguments.mjs` 保持一致，测试会检查。设置面板能保存的项也必须和模块参数一一对应（`src/settings-rules.mjs`），少一项、多一项都会让测试失败。
 - Stash 的覆写参数（`arguments`）同样由参数表生成：只有 `1` / `0` 的做成 `switch`，有固定选项的做成 `select`，其余是 `input`。Stash 脚本的 `argument` 是字符串，所以每个脚本和磁贴写成 `{"名称":${args.名称|json},…}`，Stash 代入后脚本拿到一段 JSON 文本，`parseArgument` 解开它（开关的 `true` / `false` 变成 `1` / `0`）。万一 Stash 没有代入（模板原样留在 `$argument` 里），`parseArgument` 解析出来是空，设置面板里存的设置照常生效。
-- 设置面板的网页端程序（`src/web-client.mjs`）是一个自给自足的函数，页面把它的源码原样放进 `<script>`。测试在隔离的沙盒里用假浏览器运行它（也运行打包压缩后的版本），所以它引用了模块里的任何变量都会当场失败；同时检查它不使用 `innerHTML` 之类会把文字当成网页代码的接口。
+- 设置面板把 `src/web-client.mjs` 的页面函数和 `src/web-post.mjs` 的加密提交函数嵌入 `<script>`。测试在隔离的沙盒里用假浏览器运行它（也运行打包压缩后的版本），所以它引用了模块里的任何变量都会当场失败；同时检查它不使用 `innerHTML` 之类会把文字当成网页代码的接口。
 - 主题脚本（`src/web-glass.mjs`）同样是自给自足的函数，页面把它放在网页端程序前面运行。它管三件事：主题（高斯模糊 / 简约，存在 `localStorage` 的 `siri-zhilian-look` 里，简约时给 `<html>` 加 `theme-minimal` 类）、滚动状态（滚过一点就给 `<html>` 加 `scrolled` 类，顶栏据此从透明变成磨砂）、把 `theme-color` 元标签改成当前主题和浅 / 深色对应的颜色（iOS Safari 的顶栏靠它）。它还向网页端程序暴露全局的 `siriGlass`（`look` / `set` / `reset` / `subscribe`）。磨砂和背景动效都是纯 CSS（`src/web-style.mjs`），没有 WebGL；颜色变量改了，`test/web-style.test.mjs` 会重新核对文字对比度。样子要在真浏览器里看：`npm run dev` 打开面板，调窗口尺寸、切浅色 / 深色、切主题。
 - 本地图片：Surge 单个存储值最大 4MB，所以按每块 3,000,000 个 base64 字符拆开存（`SiriZhiLianImage_<id>`、`SiriZhiLianImage_<id>_<序号>`，第一块带 `parts`）。单张最多 8 块（18 MB），所有图合计最多 12 块，最多保留 5 张图；只有一块的图和旧格式相同。
 - 追问：Siri 接着问时发往 `/v1/sessions/<会话号>/responses`（抓包确认），请求里只有新的一句话和 `previous_choice_id`；这个地址不拦的话，请求会原样发给千问，千问返回 `session not exist or expired`，Siri 显示「无法从千问获得回答」。前文存在 `SiriZhiLianSessions`（`src/session.mjs`），整块读写，所以有条数、字数、段数和时间的上限。照片分开保存在 `SiriZhiLianSessionPhoto_<ref>`，会话仅保存位置和字符数。在追问时按需恢复，过期或淘汰后随会话清理。所有会话共用 `KEEP_PHOTO_CHARS`（240 万个 Base64 字符）。文字新会话无需加载其他会话的照片。追问的响应沿用地址里的会话号，开头不发 `session.created`：这一点是照首次回答推的，没抓到千问对追问的真实响应，只有 @Rabbit-Spec 在 iOS 和 Mac 上测试过这种写法。要对照，在设置里关掉「Siri 对话」接管，让千问真的答一次首问和一次追问，抓下来看。
@@ -122,14 +126,24 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 面板使用 `/siri-zhilian/`、`X-SiriZhiLian-Token` 和独立的浏览器外观设置 `siri-zhilian-look`。图片路径使用 `/yabuli/image-generation/prod/final/siri-zhilian/`。iOS 发出的对话、账号和「反馈与申诉」请求仍与原版相同，两份模块应切换启用。
 
+## 面板提交
+
+`src/web-post.mjs` 与页面程序一同嵌入 HTML。浏览器为每次操作生成独立的 32 字节临时密钥，先向同源接口发送临时密钥和检查标识。只有响应中的确认值与本机页面预置值一致，才用 Web Crypto 和新的 12 字节随机 IV 加密令牌、操作名及提交数据。两次 POST 都禁止重定向、缓存、Cookie 和来源地址。
+
+`src/web-seal.mjs` 通过 `@noble/ciphers` 解密 AES-256-GCM。代理工具按操作名暂存密钥，30 秒后失效，验证前即取出并清除。密文、操作名和访问令牌均通过验证后才调用业务接口。`test/panel-disconnect.test.mjs` 覆盖检查前后断连、浏览器无法加密、密文损坏、超时和重复提交。`bundle-options.mjs` 在构建时压缩网页程序，打开面板时用 `fflate` 解压。
+
 ## 构建和发布
 
-`npm run build` 生成四个主配置、截图版、4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。`.sgmodule` 在远程脚本地址后附带版本参数，本地文件名保持不变。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
+`npm run build` 生成四个主配置、截图版、4 MiB 对照模块和 `dist/` 下的五份脚本。所有公开配置默认使用 `package.json` 的 `scriptCommit` 指定的完整提交 ID。`.sgmodule` 地址末尾的版本号用于区分缓存。
+
+1. 同步更新 `package.json` 和 `package-lock.json` 的版本号，运行 `npm run build -- --scripts-only`。将源码、测试和 `dist/` 提交到同一个提交。
+2. 把上一步的完整提交 ID 填入 `scriptCommit`，执行 `npm run build` 和 `npm test`。确认 `dist/` 与上一步一致，把六份配置和 `package.json` 提交到下一次提交。
+3. 一次推送这两个提交。发布后检查远程脚本内容和各工具的订阅地址。订阅文件仍从 `main` 更新，已安装配置中的脚本只从指定提交下载。
 
 部署到自己的仓库时指定脚本前缀，末尾的 `/dist` 会用于定位 `/docs/icon.png`。
 
 ```bash
-SCRIPT_BASE=https://raw.githubusercontent.com/你的用户名/仓库名/main/dist npm run build
+SCRIPT_BASE=https://raw.githubusercontent.com/你的用户名/仓库名/完整提交ID/dist npm run build
 ```
 
 如需 Surge 本地安装，执行 `SCRIPT_BASE= npm run build`，将模块和五个脚本放到同一个配置目录。
