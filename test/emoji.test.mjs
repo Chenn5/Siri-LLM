@@ -61,7 +61,7 @@ test("面板在各种状态下都没有 emoji", () => {
 
 test("设置面板：页面、样式、网页端程序、接口返回的内容都没有 emoji", () => {
 	const nonce = "0123456789abcdef0123456789abcdef";
-	noEmoji(renderPanelPage({ token: "abcdef0123456789", nonce }), "面板页");
+	noEmoji(renderPanelPage({ gate: "a".repeat(64), token: "abcdef0123456789", nonce }), "面板页");
 	noEmoji(renderNoticePage({ heading: "链接已过期", lines: ["回到 iOS 设置，点千问的「反馈与申诉」。"], nonce }), "提示页");
 	noEmoji(STYLE, "样式");
 	noEmoji(client.toString(), "网页端程序");

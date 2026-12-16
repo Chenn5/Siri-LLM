@@ -8,6 +8,7 @@ import { bytesToBase64 } from "../src/bytes.mjs";
 import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, SIRI_HOST } from "../src/constants.mjs";
 import { composeBody, fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream, visionBody } from "./helpers.mjs";
 import { renderModule } from "../src/module.mjs";
+import { postPanel } from "./panel-wire.mjs";
 import { createLoon, createQuantumultX, createShadowrocket, createStash } from "./platform-env.mjs";
 
 /**
@@ -29,6 +30,10 @@ function run(env, file, { argument, body, url = SIRI_URL, headers = {}, method =
 	vm.createContext(sandbox);
 	vm.runInContext(code[file], sandbox, { filename: file });
 	return env.waitDone();
+}
+
+function panelRequest(env, token, action, body = {}, argument) {
+	return postPanel(env.store, token, action, body, init => run(env, "SiriZhiLian.web.js", { ...init, argument, url: `https://${OAUTH_HOST}${PANEL_PATH}api/${action}` }));
 }
 
 /** Quantumult X 没有模块参数，Stash 的覆写参数要自己传 $argument：不传时设置只能是设置面板存下来的 */
@@ -133,7 +138,7 @@ test("Quantumult X：设置面板——「反馈与申诉」跳到面板，页�
 	assert.equal(page.status, "HTTP/1.1 200 OK");
 	assert.ok(page.body.includes('"app":"Quantumult X"'));
 
-	const post = (action, body) => run(qx, "SiriZhiLian.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) });
+	const post = (action, body) => panelRequest(qx, token, action, body);
 	const state = JSON.parse((await post("state", {})).body);
 	assert.equal(state.ok, true);
 	assert.equal(state.values.Provider, "grok");
@@ -168,7 +173,7 @@ async function saveThenReset(env) {
 	const origin = `https://${OAUTH_HOST}`;
 	const entry = await run(env, "SiriZhiLian.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const post = async (action, body) => JSON.parse((await run(env, "SiriZhiLian.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) })).response.body);
+	const post = async (action, body) => JSON.parse((await panelRequest(env, token, action, body)).response.body);
 	assert.equal((await post("save", { set: { Timeout: "45" } })).ok, true);
 	assert.equal(JSON.parse(env.store.get("SiriZhiLianSettings")).Timeout, "45");
 	assert.equal((await post("reset", {})).ok, true);
@@ -200,11 +205,7 @@ test("Shadowrocket：智联和原版共用一份本机存储，只有主动复�
 	const token = page.searchParams.get("t");
 	assert.equal(page.pathname, "/siri-zhilian/");
 	assert.notEqual(token, oldToken);
-	const post = async (action, body = {}, auth = token) => {
-		const headers = { "X-SiriZhiLian-Token": auth, "sec-fetch-site": "same-origin" };
-		const out = await run(env, "SiriZhiLian.web.js", { url: origin + PANEL_PATH + "api/" + action, headers, body: JSON.stringify(body) });
-		return JSON.parse(out.response.body);
-	};
+	const post = async (action, body = {}, auth = token) => JSON.parse((await panelRequest(env, auth, action, body)).response.body);
 	const initial = await post("state");
 	assert.deepEqual(initial.saved, []);
 	assert.equal(initial.stats.ok, 0);
@@ -294,7 +295,7 @@ test("Stash：首页磁贴和设置面板也读覆写参数，面板里没存过
 	const origin = `https://${OAUTH_HOST}`;
 	const entry = await run(stash, "SiriZhiLian.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET", argument });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const state = JSON.parse((await run(stash, "SiriZhiLian.web.js", { url: `${origin}${PANEL_PATH}api/state`, headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body: "{}", argument })).response.body);
+	const state = JSON.parse((await panelRequest(stash, token, "state", {}, argument)).response.body);
 	assert.equal(state.values.RelayModel, "m");
 	assert.equal(state.values.EnableCompose, "0", "开关的 false 变成 0");
 	assert.deepEqual(state.saved, [], "覆写参数不算面板存下的设置");
@@ -402,9 +403,7 @@ test("Shadowrocket：937 字和 5 个网页来源完整交给 Siri，阶段键�
 	const origin = "https://" + OAUTH_HOST;
 	const entry = await run(env, "SiriZhiLian.web.js", { url: origin + ENTRY_PATH, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const state = await run(env, "SiriZhiLian.web.js", {
-		url: origin + PANEL_PATH + "api/state", headers: { "X-SiriZhiLian-Token": token }, body: "{}",
-	});
+	const state = await panelRequest(env, token, "state");
 	const view = JSON.parse(state.response.body);
 	assert.equal(view.history[0].chars, 937);
 	assert.deepEqual(view.history[0].sources, sources);
@@ -453,9 +452,7 @@ test("Shadowrocket：识图尚未返回时重开面板，能看到最后写入�
 	const origin = "https://" + OAUTH_HOST;
 	const entry = await run(snapshot, "SiriZhiLian.web.js", { url: origin + ENTRY_PATH, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const state = await run(snapshot, "SiriZhiLian.web.js", {
-		url: origin + PANEL_PATH + "api/state", headers: { "X-SiriZhiLian-Token": token }, body: "{}",
-	});
+	const state = await panelRequest(snapshot, token, "state");
 	const view = JSON.parse(state.response.body);
 	assert.deepEqual(view.history, []);
 	const [trace] = view.stages;

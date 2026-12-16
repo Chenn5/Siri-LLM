@@ -2,12 +2,11 @@ import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH } from "./constants.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { headerOf } from "./headers.mjs";
 import { loadArgs } from "./settings.mjs";
-import { ApiError, handleApi } from "./web-api.mjs";
-import { checkToken, issueToken, randomToken } from "./web-auth.mjs";
+import { ACTION_NAMES, ApiError, handleApi } from "./web-api.mjs";
+import { checkToken, issueToken, panelGate, randomToken } from "./web-auth.mjs";
 import { pageHeaders, renderNoticePage, renderPanelPage } from "./web-page.mjs";
+import { openPost, preparePost } from "./web-seal.mjs";
 
-/** 面板页面调用接口时，在这个请求头里带访问令牌（自定义请求头会让别的网页无法跨站发请求） */
-const TOKEN_HEADER = "x-sirizhilian-token";
 const EXPIRED = ["回到 iOS 设置，点千问的「反馈与申诉」。", "会重新打开设置面板。"];
 
 const reasonOf = error => error?.message ?? String(error);
@@ -47,11 +46,12 @@ function entry() {
  */
 function panel(token) {
 	const nonce = newNonce();
-	if (!checkToken(token)) {
+	const gate = panelGate();
+	if (!gate || !checkToken(token)) {
 		log.warn("面板链接已过期或令牌不对");
 		return html(403, nonce, renderNoticePage({ heading: "链接已过期", lines: EXPIRED, nonce }));
 	}
-	return html(200, nonce, renderPanelPage({ token, nonce }), true);
+	return html(200, nonce, renderPanelPage({ token, nonce, gate }), true);
 }
 
 /**
@@ -65,13 +65,33 @@ async function api(request, action) {
 	// 浏览器会标明请求从哪里发起；不是面板自己发的（比如别的网页），一律拒绝
 	const site = headerOf(request.headers, "sec-fetch-site");
 	if (site && site !== "same-origin") return json(403, { ok: false, error: "不允许从别的网页调用。" });
-	if (!checkToken(headerOf(request.headers, TOKEN_HEADER))) return json(401, { ok: false, error: "链接已过期，请回到设置里重新打开。" });
+	const probe = headerOf(request.headers, "x-sirizhilian-probe");
+	const gate = panelGate();
+	const expired = () => json(401, { ok: false, error: "链接已过期，请回到设置里重新打开。" });
+	if (!gate || probe !== gate.slice(0, 32)) return expired();
+	if (!ACTION_NAMES.includes(action)) return json(404, { ok: false, error: "没有这个操作。" });
+	const proof = gate.slice(32);
+	const invalid = () => json(400, { ok: false, error: "加密提交失败，请重新打开设置面板。" });
+	let data;
 	try {
-		return json(200, await handleApi(action, request.body));
-	} catch (error) {
-		if (error instanceof ApiError) return json(error.status, { ok: false, error: error.message });
-		throw error;
+		data = JSON.parse(request.body);
+	} catch {
+		return invalid();
 	}
+	if (!data || typeof data !== "object") return invalid();
+	if (data.key) return preparePost(action, probe, data.key) ? json(200, { proof }) : invalid();
+	const message = openPost(action, probe, data);
+	if (!message) return invalid();
+	if (!checkToken(message.token)) return expired();
+	let result;
+	try {
+		result = json(200, await handleApi(action, JSON.stringify(message.body)));
+	} catch (error) {
+		if (!(error instanceof ApiError)) throw error;
+		result = json(error.status, { ok: false, error: error.message });
+	}
+	result.response.headers["X-SiriZhiLian-Proof"] = proof;
+	return result;
 }
 
 /**

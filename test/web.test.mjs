@@ -6,6 +6,7 @@ import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, PATTERNS } from "../src/constants.m
 import { readSettings } from "../src/settings.mjs";
 import { route, run } from "../src/web.mjs";
 import { TOKEN_TTL } from "../src/web-auth.mjs";
+import { postPanel } from "./panel-wire.mjs";
 import { argString, startFakeProvider } from "./helpers.mjs";
 
 const ORIGIN = `https://${OAUTH_HOST}`;
@@ -34,7 +35,7 @@ const panelUrl = () => new URL(entryLocation);
 const tokenOf = () => panelUrl().searchParams.get("t");
 /** 像面板页面一样调用接口（同站、带令牌） */
 const post = (token, action, body = {}, { headers = {}, argument } = {}) =>
-	call(`${PANEL_PATH}api/${action}`, { method: "POST", headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin", ...headers }, body: JSON.stringify(body), argument });
+	postPanel(surge.store, token, action, body, init => call(`${PANEL_PATH}api/${action}`, { ...init, headers: { ...init.headers, ...headers }, argument }));
 
 test("route：入口、面板页（带令牌）、接口（带操作名）、其余都是 missing", () => {
 	const cases = [
@@ -117,7 +118,9 @@ test("面板页：令牌正确才给页面；页面带安全响应头，随机�
 	assert.equal(scripts.length, 2, "主题脚本、网页端程序");
 	for (const script of scripts) new vm.Script(script);
 	assert.ok(scripts[0].endsWith("})();"), "主题脚本不带参数");
-	assert.ok(scripts[1].endsWith(`)(${JSON.stringify({ token, app: "Surge" })});`), "页面脚本拿到的是当前令牌和代理工具的名字");
+	const { gate } = JSON.parse(surge.store.get(TOKEN_KEY));
+	assert.ok(scripts[1].includes(JSON.stringify({ token, gate, app: "Surge" })));
+	assert.ok(!panelUrl().href.includes(gate), "本机确认值不进面板链接");
 
 	const again = await call(`${PANEL_PATH}?t=${token}`);
 	assert.notEqual(again.headers["Content-Security-Policy"], page.headers["Content-Security-Policy"], "每次响应的随机数都不同");
@@ -148,7 +151,7 @@ test("面板页：没有令牌、令牌不对、令牌过期，都只给「链�
 	assert.equal((await post(token, "state")).status, 401, "接口也一样");
 });
 
-test("接口：令牌放在 X-SiriZhiLian-Token 里（不区分大小写）；正确才处理，缺失 / 错误 / 过期一律 401", async () => {
+test("接口：令牌放在密文里，缺失、错误、过期或使用旧明文请求一律 401", async () => {
 	surge.reset();
 	await call(ENTRY_PATH);
 	const token = tokenOf();
@@ -159,11 +162,12 @@ test("接口：令牌放在 X-SiriZhiLian-Token 里（不区分大小写）；�
 	assert.equal(ok.headers["X-Content-Type-Options"], "nosniff");
 	assert.equal(JSON.parse(ok.body).ok, true);
 
-	const upper = await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "X-SiriZhiLian-Token": token }, body: "{}" });
+	const upper = await post(token, "state", {}, { headers: { "sec-fetch-site": undefined } });
 	assert.equal(upper.status, 200, "没有 Sec-Fetch-Site 的老浏览器也能用");
 
 	const wrong = token[0] === "0" ? `1${token.slice(1)}` : `0${token.slice(1)}`;
-	for (const headers of [{}, { "x-sirizhilian-token": "" }, { "x-sirizhilian-token": wrong }, { "x-sirizhilian-token": `${token}x` }, { authorization: token }]) {
+	assert.equal((await post(wrong, "state")).status, 401);
+	for (const headers of [{}, { "x-sirizhilian-token": token }, { "x-sirizhilian-token": wrong }, { authorization: token }]) {
 		const response = await call(`${PANEL_PATH}api/state`, { method: "POST", headers, body: "{}" });
 		assert.equal(response.status, 401, JSON.stringify(headers));
 		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "链接已过期，请回到设置里重新打开。" });
@@ -201,8 +205,9 @@ test("接口：正常往返；ApiError 变成对应的状态码和中文说明�
 	assert.equal(invalid.status, 400);
 	assert.match(JSON.parse(invalid.body).error, /最多等待的秒数/);
 	assert.equal((await post(token, "nope")).status, 404);
-	assert.equal((await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body: "{oops" })).status, 400);
-	assert.equal((await call(`${PANEL_PATH}api/`, { method: "POST", headers: { "x-sirizhilian-token": token } , body: "{}" })).status, 404);
+	const probe = JSON.parse(surge.store.get(TOKEN_KEY)).gate.slice(0, 32);
+	assert.equal((await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "x-sirizhilian-probe": probe, "sec-fetch-site": "same-origin" }, body: "{oops" })).status, 400);
+	assert.equal((await post(token, "")).status, 404);
 });
 
 test("接口：测试模型走真实的后端流程（通过路由、令牌检查），并用保存好的设置", async t => {

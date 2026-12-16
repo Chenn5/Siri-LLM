@@ -11,6 +11,7 @@ import { runPage } from "./fake-dom.mjs";
 import { createGlassEnv } from "./glass-env.mjs";
 import { argString, composeBody, fakePng, joinDeltas, parseFrames, reply, siriBody, startFakeProvider, startUpstream } from "./helpers.mjs";
 import { openPanel } from "./panel-harness.mjs";
+import { postPanel } from "./panel-wire.mjs";
 import { createSurge } from "./surge-env.mjs";
 
 /**
@@ -176,7 +177,7 @@ const isAscii = text => ![...text].some(char => char.charCodeAt(0) > 127);
 const scriptsOf = html => [...html.matchAll(/<script nonce="[0-9a-f]+">([\s\S]*?)<\/script>/g)].map(match => match[1]);
 /** 用面板页面的方式调用面板脚本的接口（同站、带令牌） */
 const webCall = (surge, action, { logs = [], argument, token, body = "{}" } = {}) =>
-	runBundle("SiriZhiLian.web.js", { surge, logs, argument, method: "POST", url: `${WEB_ORIGIN}/siri-zhilian/api/${action}`, headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body });
+	postPanel(surge.store, token, action, JSON.parse(body), init => runBundle("SiriZhiLian.web.js", { surge, logs, argument, url: `${WEB_ORIGIN}/siri-zhilian/api/${action}`, ...init }));
 
 test("设置面板（打包后）：入口直接跳到面板页；页面脚本放进假浏览器，经由打包后的接口，完整走通「选模型 → 测试 → 保存」", async t => {
 	const up = await startFakeProvider({
@@ -210,7 +211,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	// 页面脚本的请求交给打包后的面板脚本处理（走路由、令牌检查、跨站检查）
 	const transport = async (action, init) => {
 		const done = await runBundle("SiriZhiLian.web.js", { surge, method: "POST", url: `${WEB_ORIGIN}/siri-zhilian/api/${action}`, headers: { ...init.headers, "sec-fetch-site": "same-origin" }, body: init.body, argument });
-		return { status: done.response.status, json: async () => JSON.parse(done.response.body) };
+		return { status: done.response.status, headers: new Headers(done.response.headers), json: async () => JSON.parse(done.response.body) };
 	};
 	const panel = await openPanel({ args, runner: env => {
 		env.document.title = /<title>(.*?)<\/title>/.exec(page.response.body)[1];
@@ -220,7 +221,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	assert.equal(panel.app.querySelector(".side-brand").textContent, "Siri 智联");
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
 	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求", "阶段日志"]);
-	assert.ok(panel.calls.every(call => call.headers["X-SiriZhiLian-Token"] === token), "页面脚本用的是入口跳转地址里的令牌");
+	assert.ok(panel.wire.length >= 2 && !JSON.stringify(panel.wire).includes(token), "确认接管和密文中都没有明文令牌");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 bund…-key");
 
 	panel.button("选择").click();

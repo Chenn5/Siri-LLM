@@ -1,4 +1,7 @@
 import vm from "node:vm";
+import { panelPost } from "../src/web-post.mjs";
+
+export const GATE = "ab".repeat(16) + "cd".repeat(16);
 
 /**
  * 一个够用的假网页环境，用来在 Node 里运行设置面板的网页端程序（src/web-client.mjs）。
@@ -171,7 +174,7 @@ export function createDocument() {
  */
 export function runClient(client, { token, app, document, fetch, globals }) {
 	const source = typeof client === "function" ? client.toString() : client;
-	runPage(`(${source})(${JSON.stringify({ token, app })});`, { document, fetch, globals });
+	runPage(`(${source})(${JSON.stringify({ token, gate: GATE, app })},${panelPost.toString()});`, { document, fetch, globals });
 }
 
 /**
@@ -186,7 +189,7 @@ export function runPage(script, { document, fetch, globals = {} }) {
 		timer.unref();
 		return timer;
 	};
-	const sandbox = { document, fetch, setTimeout: later, clearTimeout, ...globals };
+	const sandbox = { document, fetch, crypto, TextEncoder, btoa, setTimeout: later, clearTimeout, ...globals };
 	vm.createContext(sandbox);
 	vm.runInContext(script, sandbox);
 }

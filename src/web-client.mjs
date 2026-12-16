@@ -11,9 +11,10 @@
  * 数据流：打开页面 → api("state") 取回当前设置 → 用户的修改先存进 draft（草稿）→
  * 「测试」「选择模型」把草稿一起交给 Surge 试用 → 点「保存」才真正写入。
  *
- * @param {{token:string,app?:string}} boot 页面启动时由服务端传入的信息（访问令牌；运行在哪个代理工具里，没传就当 Surge）
+ * @param {{token:string,gate:string,app?:string}} boot 面板凭证和代理工具名称
+ * @param {Function} post 面板加密提交函数
  */
-export function client(boot) {
+export function client(boot, post) {
 	"use strict";
 
 	const SEP = " · ";
@@ -108,13 +109,7 @@ export function client(boot) {
 	 */
 	const api = async (action, body) => {
 		try {
-			const response = await fetch("api/" + action, {
-				method: "POST",
-				credentials: "omit",
-				cache: "no-store",
-				headers: { "Content-Type": "application/json", "X-SiriZhiLian-Token": boot.token },
-				body: JSON.stringify(body || {}),
-			});
+			const response = await post(boot, action, body);
 			const data = await response.json().catch(() => ({ ok: false, error: "返回的内容看不懂。" }));
 			if (response.status === 401) {
 				expire();
@@ -122,7 +117,7 @@ export function client(boot) {
 			}
 			return data;
 		} catch {
-			return { ok: false, error: "连不上 " + tool + "。请确认 " + tool + " 正在运行。" };
+			return { ok: false, error: "无法确认本机加密连接。请重连 " + tool + "，从「反馈与申诉」重新打开面板。" };
 		}
 	};
 
@@ -1308,3 +1303,5 @@ export function client(boot) {
 		refreshBalance();
 	})();
 }
+
+export const clientSource = () => client.toString();

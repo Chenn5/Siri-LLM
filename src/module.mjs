@@ -9,13 +9,15 @@ const ENTRY_URL = `https://${OAUTH_HOST}${ENTRY_PATH}`;
 const PANEL_TIMEOUT = 30;
 /** 图片转为 Base64 后每 3 字节占 4 个字符，另留 2 MB 给文字、JSON 和转义。 */
 const REQUEST_BODY_BYTES = Math.ceil(MAX_INPUT_IMAGE_BYTES / 3) * 4 + 2_000_000;
+/** 保留面板原有的 256 KiB 提交额度，另计加密封装及 Base64。 */
+const PANEL_BODY_BYTES = 350_000;
 
 /** 四个拦截点。body 是要读的请求体上限（字节），binary 是返回字节，timeout 单位秒，logOnly 是只要日志等级一个参数，wait 是 Quantumult X 要等请求体到齐，tag 是 Loon 里显示的名字 */
 const HOOKS = [
 	{ name: "request", pattern: PATTERNS.request, body: REQUEST_BODY_BYTES, timeout: 120, wait: true, tag: "对话" },
 	{ name: "account", pattern: PATTERNS.account, timeout: 30, tag: "账号名" },
 	{ name: "image", pattern: PATTERNS.image, binary: true, timeout: 30, logOnly: true, tag: "本地图片" },
-	{ name: "web", pattern: PATTERNS.web, body: 262144, timeout: 70, wait: true, tag: "设置面板" },
+	{ name: "web", pattern: PATTERNS.web, body: PANEL_BODY_BYTES, timeout: 70, wait: true, tag: "设置面板" },
 ];
 
 const WHAT = "把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，每一项都能单独开关。";

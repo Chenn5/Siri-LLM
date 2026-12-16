@@ -3,11 +3,13 @@ import { test } from "node:test";
 import vm from "node:vm";
 import "./surge-global.mjs";
 import { ACTION_NAMES } from "../src/web-api.mjs";
+import { panelPost } from "../src/web-post.mjs";
 import { client } from "../src/web-client.mjs";
 import { glass } from "../src/web-glass.mjs";
 import { pageHeaders, renderNoticePage, renderPanelPage } from "../src/web-page.mjs";
 import { STYLE } from "../src/web-style.mjs";
 
+const gate = "a".repeat(64);
 const NONCE = "0123456789abcdef0123456789abcdef";
 const TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
@@ -34,7 +36,7 @@ test("pageHeaders：只放行带本次随机数的样式（和脚本），不允
 });
 
 test("renderPanelPage：一个空的容器 + 一段脚本；脚本就是网页端程序本身，拿到的只有令牌", () => {
-	const html = renderPanelPage({ token: TOKEN, nonce: NONCE });
+	const html = renderPanelPage({ gate, token: TOKEN, nonce: NONCE });
 	assert.ok(html.startsWith("<!doctype html>"));
 	assert.ok(html.includes('<html lang="zh-CN">'));
 	assert.ok(html.includes("<title>Siri 智联</title>"));
@@ -56,14 +58,14 @@ test("renderPanelPage：一个空的容器 + 一段脚本；脚本就是网页�
 		new vm.Script(script[2]);
 	}
 	assert.equal(scripts[0][2], `(${glass.toString()})();`, "第一段：玻璃折射，不带任何参数");
-	assert.equal(scripts[1][2], `(${client.toString()})(${JSON.stringify({ token: TOKEN, app: "Surge" })});`, "第二段：网页端程序，拿到的只有令牌和代理工具的名字");
+	assert.equal(scripts[1][2], `(${client.toString()})(${JSON.stringify({ token: TOKEN, gate, app: "Surge" })},${panelPost.toString()});`, "第二段：网页端程序，使用本机校验和加密提交");
 	assert.ok(!scripts[0][2].replace(glass.toString(), "").includes(NONCE) && !scripts[1][2].replace(client.toString(), "").includes(NONCE), "随机数只在标签属性里");
 	assert.ok(html.indexOf(scripts[0][2]) < html.indexOf(scripts[1][2]), "玻璃折射先运行，网页端程序画出卡片时它已经在监听了");
 });
 
 test("renderPanelPage：令牌只能是十六进制，别的一律拒绝（不会把任何东西带进页面脚本里）", () => {
 	for (const bad of ["", "XYZ", "abc def", '";alert(1);"', "abc</script>", "ABC", "a-b", "abc\n"]) {
-		assert.throws(() => renderPanelPage({ token: bad, nonce: NONCE }), /令牌格式不对/, JSON.stringify(bad));
+		assert.throws(() => renderPanelPage({ gate, token: bad, nonce: NONCE }), /令牌格式不对/, JSON.stringify(bad));
 	}
 });
 
@@ -100,21 +102,23 @@ test("网页端程序：不使用任何会把文字当成网页代码或可以�
 	assert.ok(source.includes("replaceChildren") && source.includes("append("), "界面用文本节点生成");
 });
 
-test("网页端程序：调用的接口都存在，而且后端的每个接口它都用到了；请求头里的令牌名和路由一致；请求不带 cookie", () => {
+test("网页端程序：调用的接口都存在，而且后端的每个接口它都用到了；校验本机接管；请求不带 cookie", () => {
 	const used = [...source.matchAll(/api\("([a-z-]+)"/g)].map(match => match[1]);
 	assert.ok(used.length > 8);
 	for (const name of used) assert.ok(ACTION_NAMES.includes(name), `网页端调用了不存在的接口：${name}`);
 	for (const name of ACTION_NAMES) assert.ok(used.includes(name), `后端的接口没人用：${name}`);
-	assert.ok(source.includes('"X-SiriZhiLian-Token"'));
-	assert.ok(source.includes('credentials: "omit"'));
-	assert.ok(source.includes('cache: "no-store"'));
+	const transport = panelPost.toString();
+	assert.ok(transport.includes('"X-SiriZhiLian-Probe"'));
+	assert.ok(transport.includes('credentials: "omit"'));
+	assert.ok(transport.includes('cache: "no-store"'));
+	assert.ok(transport.includes('redirect: "error"'));
 });
 
 test("网页端程序：自给自足、体积合理、没有 emoji", () => {
-	assert.ok(source.startsWith("function client(boot)"));
+	assert.ok(source.startsWith("function client(boot, post)"));
 	assert.ok(source.length < 60_000, `太大了：${source.length}`);
 	assert.ok(!new RegExp(`\\p{Extended_Pictographic}|${String.fromCharCode(0xfe0f)}`, "u").test(source));
 	// 在一个什么都没有的环境里运行：只要引用了模块里的变量，就会在这里报 ReferenceError
 	const sandbox = { document: { getElementById: () => ({ append() {}, replaceChildren() {} }), createElement: () => ({ append() {}, addEventListener() {}, classList: { toggle() {} }, setAttribute() {} }), createElementNS: () => ({ append() {}, setAttribute() {} }) }, fetch: () => new Promise(() => {}), setTimeout, clearTimeout };
-	assert.doesNotThrow(() => vm.runInNewContext(`(${source})({ token: "abc" })`, sandbox));
+	assert.doesNotThrow(() => vm.runInNewContext(`(${source})({ token: "abc" }, fetch)`, sandbox));
 });

@@ -50,7 +50,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求", "阶段日志"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
-	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-SiriZhiLian-Token": "abc123" }, method: "POST", credentials: "omit" });
+	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-SiriZhiLian-Probe": "ab".repeat(16) }, method: "POST", credentials: "omit" });
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 sk-s…cdef");
 	assert.equal(panel.input("对话模型", "密钥").value, "");
 	assert.equal(panel.input("对话模型", "密钥").hasClass("secret"), true, "输入的密钥用圆点遮住");
@@ -1012,7 +1012,7 @@ test("一打开就过期，或者连不上 Surge：页面显示原因，不会�
 		return document.containers.app;
 	})();
 	assert.equal(offline.querySelector("h1").textContent, "打不开");
-	assert.match(offline.textContent, /连不上 Surge。请确认 Surge 正在运行/);
+	assert.match(offline.textContent, /请重连 Surge/);
 
 	const broken = await (async () => {
 		const document = createDocument();
@@ -1021,7 +1021,7 @@ test("一打开就过期，或者连不上 Surge：页面显示原因，不会�
 		await sleep(5);
 		return document.containers.app;
 	})();
-	assert.match(broken.textContent, /返回的内容看不懂/);
+	assert.match(broken.textContent, /无法确认本机加密连接/);
 });
 
 test("等数据回来之前先显示「正在载入」，不是一片空白", async () => {

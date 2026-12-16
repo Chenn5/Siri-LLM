@@ -1,6 +1,7 @@
 import { DISPLAY_NAME } from "./constants.mjs";
 import { APP } from "./platform.mjs";
-import { client } from "./web-client.mjs";
+import { clientSource } from "./web-client.mjs";
+import { panelPost } from "./web-post.mjs";
 import { glass } from "./web-glass.mjs";
 import { FAVICON_DARK, FAVICON_LIGHT } from "./web-icon.mjs";
 import { STYLE } from "./web-style.mjs";
@@ -82,15 +83,15 @@ ${LOGO}
 
 /**
  * 设置面板本体。页面里只有一个空的容器和一段脚本，界面由脚本生成（见 web-client.mjs）。
- * @param {{token:string,nonce:string}} options token 是访问令牌（只能是十六进制，页面脚本用它调用接口）；nonce 是本次响应的随机数；页面还会拿到运行在哪个代理工具里
+ * @param {{token:string,nonce:string,gate:string}} options token 是访问令牌，nonce 用于页面安全策略，gate 用来确认本机仍在接管
  * @returns {string} 网页
  */
-export function renderPanelPage({ token, nonce }) {
-	if (!/^[0-9a-f]+$/.test(token)) throw new Error("令牌格式不对");
+export function renderPanelPage({ token, nonce, gate }) {
+	if (!/^[0-9a-f]+$/.test(token) || !/^[0-9a-f]{64}$/.test(gate)) throw new Error("令牌格式不对");
 	return shell({
 		nonce,
 		body: '<div id="app"></div>\n<div id="layer"></div>',
-		script: `<script nonce="${nonce}">(${glass.toString()})();</script>\n<script nonce="${nonce}">(${client.toString()})(${JSON.stringify({ token, app: APP })});</script>`,
+		script: `<script nonce="${nonce}">(${glass.toString()})();</script>\n<script nonce="${nonce}">(${clientSource()})(${JSON.stringify({ token, gate, app: APP })},${panelPost.toString()});</script>`,
 	});
 }
 

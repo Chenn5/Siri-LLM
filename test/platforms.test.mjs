@@ -45,7 +45,7 @@ const surgeHook = name => {
 
 test("主版不为 Siri 声明固定的 26 MB 请求体，对照版只换名称和对话请求体上限", () => {
 	assert.equal(surgeHook("request").maxSize, "-1");
-	assert.equal(surgeHook("web").maxSize, "262144");
+	assert.equal(surgeHook("web").maxSize, "350000");
 	const comparison = renderModule({ ...options, displayName: "Siri 智联 · 4 MiB 对照", requestLimit: 4194304 });
 	assert.equal(comparison, files.Surge.replace("#!name = Siri 智联", "#!name = Siri 智联 · 4 MiB 对照").replace("max-size=-1,", "max-size=4194304,"));
 });

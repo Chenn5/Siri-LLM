@@ -3,7 +3,8 @@ import { surge } from "./surge-global.mjs";
 import { ApiError, handleApi } from "../src/web-api.mjs";
 import { client } from "../src/web-client.mjs";
 import { argString } from "./helpers.mjs";
-import { createDocument, runClient } from "./fake-dom.mjs";
+import { GATE, createDocument, runClient } from "./fake-dom.mjs";
+import { openPost, preparePost } from "../src/web-seal.mjs";
 
 /**
  * 网页端程序的测试台：假浏览器（test/fake-dom.mjs）+ 真正的后端接口（handleApi）。
@@ -26,13 +27,14 @@ export async function openPanel({ args = {}, app: tool, seed, runner, transport,
 	seed?.();
 	const document = createDocument();
 	const calls = [];
+	const wire = [];
 	const net = { pending: 0, expired: false, offline: false };
 
 	const fetch = async (url, init) => {
 		net.pending++;
 		try {
 			const action = url.replace(/^api\//, "");
-			calls.push(JSON.parse(JSON.stringify({ action, url, body: JSON.parse(init.body), headers: init.headers, method: init.method, credentials: init.credentials })));
+			wire.push(JSON.parse(JSON.stringify({ url, ...init })));
 			if (net.offline) throw new TypeError("Failed to fetch");
 			if (net.expired) return { status: 401, json: async () => ({ ok: false, error: "链接已过期，请回到设置里重新打开。" }) };
 			return await (transport ?? direct)(action, init);
@@ -41,14 +43,24 @@ export async function openPanel({ args = {}, app: tool, seed, runner, transport,
 		}
 	};
 
-	/** 默认直接调用后端接口，不经过路由和令牌检查 */
+	/** 默认解密请求后直接调用业务接口。calls 记录业务参数，wire 记录网页实际发出的消息。 */
 	const direct = async (action, init) => {
+		const envelope = JSON.parse(init.body);
+		const probe = init.headers["X-SiriZhiLian-Probe"];
+		const proof = GATE.slice(32);
+		if (envelope.key) {
+			assert.ok(preparePost(action, probe, envelope.key));
+			return { status: 200, json: async () => ({ proof }) };
+		}
+		const { body } = openPost(action, probe, envelope);
+		calls.push({ action, url: "api/" + action, body, headers: { ...init.headers }, method: init.method, credentials: init.credentials });
+		const headers = new Headers({ "X-SiriZhiLian-Proof": proof });
 		try {
-			const data = await handleApi(action, init.body);
-			return { status: 200, json: async () => JSON.parse(JSON.stringify(data)) };
+			const data = await handleApi(action, JSON.stringify(body));
+			return { status: 200, headers, json: async () => JSON.parse(JSON.stringify(data)) };
 		} catch (error) {
 			if (!(error instanceof ApiError)) throw error;
-			return { status: error.status, json: async () => ({ ok: false, error: error.message }) };
+			return { status: error.status, headers, json: async () => ({ ok: false, error: error.message }) };
 		}
 	};
 
@@ -67,6 +79,7 @@ export async function openPanel({ args = {}, app: tool, seed, runner, transport,
 		app,
 		layer,
 		calls,
+		wire,
 		net,
 		/** 等所有进行中的请求和随后的界面更新都做完 */
 		async settle() {

@@ -52,13 +52,16 @@ const isLive = (saved, now) => Boolean(saved && typeof saved === "object" && typ
  */
 export function issueToken(now = Date.now()) {
 	const saved = Storage.getItem(KEY, null);
-	if (isLive(saved, now)) {
-		Storage.setItem(KEY, { token: saved.token, t: now });
-		return saved.token;
-	}
-	const token = randomToken();
-	Storage.setItem(KEY, { token, t: now });
+	const current = isLive(saved, now) ? saved : {};
+	const token = current.token || randomToken();
+	Storage.setItem(KEY, { token, t: now, gate: current.gate || randomToken(32) });
 	return token;
+}
+
+/** 前半段供网页发起本机检查，后半段只在页面和本机响应中出现。 */
+export function panelGate(now = Date.now()) {
+	const saved = Storage.getItem(KEY, null);
+	return isLive(saved, now) ? saved.gate : undefined;
 }
 
 /**
@@ -70,6 +73,6 @@ export function issueToken(now = Date.now()) {
 export function checkToken(candidate, now = Date.now()) {
 	const saved = Storage.getItem(KEY, null);
 	if (typeof candidate !== "string" || !isLive(saved, now) || !sameText(candidate, saved.token)) return false;
-	Storage.setItem(KEY, { token: saved.token, t: now });
+	Storage.setItem(KEY, { ...saved, t: now });
 	return true;
 }

@@ -32,17 +32,22 @@ test("issueToken：第一次生成并保存；有效期内再来沿用同一个�
 	surge.reset();
 	const first = issueToken(T0);
 	assert.match(first, /^[0-9a-f]{32}$/);
-	assert.deepEqual(stored(), { token: first, t: T0 });
+	const { gate } = stored();
+	assert.match(gate, /^[0-9a-f]{64}$/);
+	assert.deepEqual(stored(), { token: first, gate, t: T0 });
 	assert.equal(issueToken(T0 + 60_000), first);
+	assert.equal(stored().gate, gate);
 	assert.equal(stored().t, T0 + 60_000);
 });
 
 test("issueToken：超过有效期没人用就换新的；时钟倒退（时间戳在未来）也不信任旧的", () => {
 	surge.reset();
 	const old = issueToken(T0);
+	const oldGate = stored().gate;
 	const fresh = issueToken(T0 + TOKEN_TTL);
 	assert.notEqual(fresh, old);
-	assert.deepEqual(stored(), { token: fresh, t: T0 + TOKEN_TTL });
+	assert.notEqual(stored().gate, oldGate);
+	assert.deepEqual(stored(), { token: fresh, gate: stored().gate, t: T0 + TOKEN_TTL });
 	assert.notEqual(issueToken(T0 + TOKEN_TTL - 1000 * 3600), fresh, "保存的时间在未来，当作无效");
 });
 
@@ -86,6 +91,7 @@ test("checkToken：还没发过令牌 / 令牌被清掉后，什么都通不过"
 test("令牌换新之后，旧令牌立刻失效", () => {
 	surge.reset();
 	const old = issueToken(T0);
+	const oldGate = stored().gate;
 	const fresh = issueToken(T0 + TOKEN_TTL + 1);
 	assert.equal(checkToken(old, T0 + TOKEN_TTL + 2), false);
 	assert.equal(checkToken(fresh, T0 + TOKEN_TTL + 2), true);
