@@ -112,7 +112,7 @@ export function client(boot) {
 				method: "POST",
 				credentials: "omit",
 				cache: "no-store",
-				headers: { "Content-Type": "application/json", "X-Siri-Token": boot.token },
+				headers: { "Content-Type": "application/json", "X-SiriZhiLian19-Token": boot.token },
 				body: JSON.stringify(body || {}),
 			});
 			const data = await response.json().catch(() => ({ ok: false, error: "返回的内容看不懂。" }));

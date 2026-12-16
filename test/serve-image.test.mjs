@@ -49,9 +49,9 @@ test("没有这张图（或地址不对）：返回 404，而不是报错", asyn
 test("存储里的内容坏了：也是 404", async () => {
 	surge.reset();
 	const id = "a".repeat(32);
-	surge.store.set(`SiriLLMImage_${id}`, "不是 JSON");
+	surge.store.set(`SiriZhiLian19Image_${id}`, "不是 JSON");
 	assert.equal((await fetchImage(`https://${IMAGE_HOST}${IMAGE_PATH}${id}.png`)).status, 404);
-	surge.store.set(`SiriLLMImage_${id}`, JSON.stringify({ mime: "image/png" }));
+	surge.store.set(`SiriZhiLian19Image_${id}`, JSON.stringify({ mime: "image/png" }));
 	assert.equal((await fetchImage(`https://${IMAGE_HOST}${IMAGE_PATH}${id}.png`)).status, 404);
 });
 
@@ -63,7 +63,7 @@ test("分块存的大图：取回来一字节不差；缺了一块就是 404", a
 	const response = await fetchImage(url);
 	assert.equal(response.status, 200);
 	assert.ok(Buffer.from(response.body).equals(Buffer.from(bytes)));
-	surge.store.delete(`SiriLLMImage_${/([0-9a-f]{32})\.png$/.exec(url)[1]}_3`);
+	surge.store.delete(`SiriZhiLian19Image_${/([0-9a-f]{32})\.png$/.exec(url)[1]}_3`);
 	assert.equal((await fetchImage(url)).status, 404);
 });
 

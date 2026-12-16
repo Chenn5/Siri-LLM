@@ -30,7 +30,7 @@ export function createGlassEnv({ saved, media = [], scrollY = 0 } = {}) {
 		schemeListeners: [],
 		scrollY,
 	};
-	if (saved !== undefined) env.stored.set("siri-llm-look", typeof saved === "string" ? saved : JSON.stringify(saved));
+	if (saved !== undefined) env.stored.set("siri-zhilian19-look", typeof saved === "string" ? saved : JSON.stringify(saved));
 
 	const documentElement = { classList: new FakeClassList() };
 	const metas = [

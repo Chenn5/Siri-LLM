@@ -1,20 +1,27 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="Siri 智联">
+  <img src="docs/icon.png" width="128" alt="Siri 智联 · 1.9.1">
 </p>
 
-<h1 align="center">Siri 智联</h1>
+<h1 align="center">Siri 智联 · 1.9.1</h1>
 
 在 iPhone 上用自己的 API 为 Siri 提供问答和绘图。写作工具、视觉智能和千问设置页里的账号名都能单独开关。脚本在设备本地运行，模型请求发给你选择的服务商。
 
 ## 小火箭安装
 
-已订阅 Chenn5 版本的用户直接更新原模块即可。首次安装时，请先停用原版「Siri 大模型」，再在 Shadowrocket 中添加下面的订阅地址。确认 HTTPS 解密已开启且证书已受信任。
+这是以 [1.9.1](https://github.com/Chenn5/Siri-LLM/tree/84deafe6de088525611af132d112b2d3a6946f82) 为基础的独立版，保留该版的请求处理和 4 MiB 请求体上限。五份脚本均从本分支加载。
+
+1. 在「配置 → 模块」停用智联主版、4 MiB 对照版及原版「Siri 大模型」。保留已安装的模块，切换时只启用一个。
+2. 点「+」添加下方地址，启用「Siri 智联 · 1.9.1」。
 
 ```text
-https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
+https://raw.githubusercontent.com/Chenn5/Siri-LLM/classic-1.9.1/SiriZhiLian19.sgmodule
 ```
 
-进入 **iOS 设置 → 千问 → 反馈与申诉**，打开面板。已有的面板设置保存在同一代理工具的本地存储中。升级后可在「设置 → 关于」确认版本。只在本机填写 API 密钥，公开仓库和订阅地址中都不要放密钥。
+3. 重新连接，在 **iOS 设置 → 千问 → 反馈与申诉 → 设置 → 关于** 确认版本为 1.9.1。先用一句简短的语音或文字提问。
+
+本版与智联 2.x 共用面板设置，修改或重置设置会同时影响两版。只写在模块参数里的值需要单独填写。会话、请求记录、图片缓存和面板令牌相互独立。切回 [主版](https://github.com/Chenn5/Siri-LLM/tree/main) 时先停用本版。
+
+4 MiB 包含文字、JSON 和图片的 Base64 数据，无法发送 18 MB 原图。绘图输出仍为单张 18 MB。本版可在「概览 → 最近请求」查看已结束的请求，阶段日志仅在 2.2 起提供。
 
 ## 让 Siri 联网搜索
 
@@ -62,14 +69,14 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 
 ## 其他客户端
 
-[Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.stoverride)
+[Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/classic-1.9.1/SiriZhiLian19.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/classic-1.9.1/SiriZhiLian19.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/classic-1.9.1/SiriZhiLian19.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/classic-1.9.1/SiriZhiLian19.stoverride)
 
 [使用说明](docs/USAGE.md) · [开发与构建](docs/DEVELOPMENT.md)
 
 ## 已知限制
 
 - 模型和中转需支持 [Responses 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。搜索可能单独计费。Siri 卡片中的链接样式由 iOS 决定，面板提供可点开的来源。
-- 支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。大图还受设备内存和代理工具存储能力影响。
+- 绘图输出支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。大图还受设备内存和代理工具存储能力影响。
 - OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
 - 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。

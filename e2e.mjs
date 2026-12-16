@@ -61,7 +61,7 @@ const DELTA = "session.response.choices[].items[].message.content[].text.value.d
 const IMAGE_ADDED = "session.response.choices[].items[].image_generator_call.images[].added";
 const body = JSON.stringify({ input: [{ type: "message", message: { role: "user", content: [{ type: "text", text: question }] } }] });
 const started = Date.now();
-const out = await runBundle("SiriLLM.request.js", { $request: { url: "https://prod-yabuli.qianwen.com/v1/sessions/responses", method: "POST", headers: {}, body } });
+const out = await runBundle("SiriZhiLian19.request.js", { $request: { url: "https://prod-yabuli.qianwen.com/v1/sessions/responses", method: "POST", headers: {}, body } });
 const seconds = ((Date.now() - started) / 1000).toFixed(1);
 
 if (!out.response) {
@@ -81,15 +81,15 @@ if (imageEvent) {
 	const url = imageEvent[IMAGE_ADDED].image.url;
 	const info = events.map(event => event["session.response.choices[].items[].message.content[].added"]?.content?.image_generator_image).find(Boolean);
 	console.log(`\n图片：${url}\n尺寸：${info?.width} x ${info?.height}`);
-	const served = await runBundle("SiriLLM.image.js", { $request: { url, method: "GET", headers: {} } });
+	const served = await runBundle("SiriZhiLian19.image.js", { $request: { url, method: "GET", headers: {} } });
 	const bytes = Buffer.from(served.response.body);
-	const file = join(tmpdir(), `siri-llm-e2e-${Date.now()}.${served.response.headers["Content-Type"] === "image/jpeg" ? "jpg" : served.response.headers["Content-Type"] === "image/webp" ? "webp" : "png"}`);
+	const file = join(tmpdir(), `siri-zhilian19-e2e-${Date.now()}.${served.response.headers["Content-Type"] === "image/jpeg" ? "jpg" : served.response.headers["Content-Type"] === "image/webp" ? "webp" : "png"}`);
 	writeFileSync(file, bytes);
 	console.log(`本地图片脚本返回：状态 ${served.response.status}，${served.response.headers["Content-Type"]}，${bytes.length} 字节\n已存到：${file}`);
 }
 
-const account = await runBundle("SiriLLM.account.js", { $request: { url: "https://oauth2-open.qianwen.com/gateway/oauth2/me", method: "GET", headers: {} } });
+const account = await runBundle("SiriZhiLian19.account.js", { $request: { url: "https://oauth2-open.qianwen.com/gateway/oauth2/me", method: "GET", headers: {} } });
 console.log(`\n设置页里的账号名：${JSON.parse(account.response.body).name}`);
 
-const panel = await runBundle("SiriLLM.panel.js", { $trigger: "button" });
+const panel = await runBundle("SiriZhiLian19.panel.js", { $trigger: "button" });
 console.log(`\n面板（点了刷新按钮，颜色 ${panel.style}）：\n${panel.content}`);

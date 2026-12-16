@@ -4,15 +4,15 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
 
 /**
  * esbuild 打包选项。build.mjs 和测试共用，保证测试跑的就是最终发布的那份代码。
- * 输出到 dist/，每个入口一个文件：SiriLLM.request.js、SiriLLM.account.js、SiriLLM.image.js、SiriLLM.panel.js、SiriLLM.web.js。
+ * 输出到 dist/，每个入口一个文件：SiriZhiLian19.request.js、SiriZhiLian19.account.js、SiriZhiLian19.image.js、SiriZhiLian19.panel.js、SiriZhiLian19.web.js。
  */
 export const bundleOptions = {
 	entryPoints: {
-		"SiriLLM.request": "src/request.entry.mjs",
-		"SiriLLM.account": "src/account.entry.mjs",
-		"SiriLLM.image": "src/image.entry.mjs",
-		"SiriLLM.panel": "src/panel.entry.mjs",
-		"SiriLLM.web": "src/web.entry.mjs",
+		"SiriZhiLian19.request": "src/request.entry.mjs",
+		"SiriZhiLian19.account": "src/account.entry.mjs",
+		"SiriZhiLian19.image": "src/image.entry.mjs",
+		"SiriZhiLian19.panel": "src/panel.entry.mjs",
+		"SiriZhiLian19.web": "src/web.entry.mjs",
 	},
 	outdir: "dist",
 	bundle: true,

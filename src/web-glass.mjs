@@ -2,7 +2,7 @@
 export function glass() {
 	"use strict";
 
-	const KEY = "siri-llm-look";
+	const KEY = "siri-zhilian19-look";
 	const BASE = { theme: "glass" };
 	const THEME_COLOR = { glass: ["#eef2f6", "#0f131a"], minimal: ["#f2f2f7", "#000000"] };
 

@@ -4,7 +4,7 @@ import { surge } from "./surge-global.mjs";
 import { CHUNK_CHARS, KEEP_HISTORY, MAX_CHUNKS, loadImage, readState, recordPass, recordRequest, recordTest, resetStats, saveBalance, saveImage } from "../src/state.mjs";
 
 const ID = "a".repeat(32);
-const imageKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_")).sort();
+const imageKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriZhiLian19Image_")).sort();
 const GROUPS = ["QUJD", "REVG", "R0hJ", "SktM", "TU5P", "UFFS", "U1RV", "VldY"];
 /** 凑一段 chunks 块的 base64：每块内容不同（好查拼接顺序），最后一块不满 */
 const fakeB64 = chunks => GROUPS.slice(0, chunks).map((group, i) => group.repeat(i < chunks - 1 ? CHUNK_CHARS / 4 : 5)).join("");
@@ -13,7 +13,7 @@ test("readState：没有数据、数据不是对象时给空对象", () => {
 	surge.reset();
 	assert.deepEqual(readState(), {});
 	for (const garbage of ["", "oops", "5", "null"]) {
-		surge.store.set("SiriLLM", garbage);
+		surge.store.set("SiriZhiLian19", garbage);
 		assert.deepEqual(readState(), {}, garbage);
 	}
 });
@@ -100,10 +100,10 @@ test("resetStats：放行次数和请求记录也一起清掉", () => {
 
 test("记录坏了（不是数组）也不报错，重新开始记", () => {
 	surge.reset();
-	surge.store.set("SiriLLM", JSON.stringify({ history: "坏的", ok: 1 }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ history: "坏的", ok: 1 }));
 	recordRequest({ ok: true, kind: "text", ms: 1, chars: 1 });
 	assert.equal(readState().history.length, 1);
-	surge.store.set("SiriLLM", JSON.stringify({ history: { a: 1 } }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ history: { a: 1 } }));
 	recordPass("compose");
 	assert.equal(readState().history.length, 1);
 });
@@ -112,8 +112,8 @@ test("saveImage / loadImage：大图拆成几块存（每块不超过 Surge 的 
 	surge.reset();
 	const b64 = fakeB64(3);
 	saveImage({ id: ID, mime: "image/jpeg", b64 });
-	assert.deepEqual(imageKeys(), [`SiriLLMImage_${ID}`, `SiriLLMImage_${ID}_1`, `SiriLLMImage_${ID}_2`]);
-	assert.deepEqual(JSON.parse(surge.store.get(`SiriLLMImage_${ID}`)), { mime: "image/jpeg", b64: b64.slice(0, CHUNK_CHARS), parts: 3 });
+	assert.deepEqual(imageKeys(), [`SiriZhiLian19Image_${ID}`, `SiriZhiLian19Image_${ID}_1`, `SiriZhiLian19Image_${ID}_2`]);
+	assert.deepEqual(JSON.parse(surge.store.get(`SiriZhiLian19Image_${ID}`)), { mime: "image/jpeg", b64: b64.slice(0, CHUNK_CHARS), parts: 3 });
 	assert.deepEqual(loadImage(ID), { mime: "image/jpeg", b64 });
 	assert.deepEqual(readState().images, [{ id: ID, n: 1 + 2 }]);
 });
@@ -134,8 +134,8 @@ test("saveImage：刚好一块不多拆，多一点才拆成两块，最大的�
 test("loadImage：一块的图片和旧版本存的格式一样（没有 parts），照样读得出来", () => {
 	surge.reset();
 	saveImage({ id: ID, mime: "image/png", b64: "QUJD" });
-	assert.deepEqual(JSON.parse(surge.store.get(`SiriLLMImage_${ID}`)), { mime: "image/png", b64: "QUJD" });
-	surge.store.set(`SiriLLMImage_${"b".repeat(32)}`, JSON.stringify({ mime: "image/webp", b64: "REVG" }));
+	assert.deepEqual(JSON.parse(surge.store.get(`SiriZhiLian19Image_${ID}`)), { mime: "image/png", b64: "QUJD" });
+	surge.store.set(`SiriZhiLian19Image_${"b".repeat(32)}`, JSON.stringify({ mime: "image/webp", b64: "REVG" }));
 	assert.deepEqual(loadImage("b".repeat(32)), { mime: "image/webp", b64: "REVG" });
 });
 
@@ -143,12 +143,12 @@ test("loadImage：缺了一块、块的内容坏了、parts 不合理，都当�
 	surge.reset();
 	assert.equal(loadImage(ID), null);
 	saveImage({ id: ID, mime: "image/png", b64: fakeB64(2) });
-	surge.store.delete(`SiriLLMImage_${ID}_1`);
+	surge.store.delete(`SiriZhiLian19Image_${ID}_1`);
 	assert.equal(loadImage(ID), null);
-	surge.store.set(`SiriLLMImage_${ID}_1`, "不是 JSON");
+	surge.store.set(`SiriZhiLian19Image_${ID}_1`, "不是 JSON");
 	assert.equal(loadImage(ID), null);
 	for (const parts of [0, -1, 1.5, "2", MAX_CHUNKS + 1]) {
-		surge.store.set(`SiriLLMImage_${ID}`, JSON.stringify({ mime: "image/png", b64: "QUJD", parts }));
+		surge.store.set(`SiriZhiLian19Image_${ID}`, JSON.stringify({ mime: "image/png", b64: "QUJD", parts }));
 		assert.equal(loadImage(ID), null, String(parts));
 	}
 });
@@ -164,7 +164,7 @@ test("saveImage：有一块写不进去时撤回已经写的，不留残块、�
 	} finally {
 		globalThis.$persistentStore.write = write;
 	}
-	assert.deepEqual(imageKeys(), [`SiriLLMImage_${kept}`]);
+	assert.deepEqual(imageKeys(), [`SiriZhiLian19Image_${kept}`]);
 	assert.deepEqual(readState().images, [{ id: kept, n: 1 }]);
 });
 
@@ -184,11 +184,11 @@ test("saveImage：淘汰旧图时把它的所有块一起删掉；所有图加�
 test("saveImage：旧版本留下的图片列表（只有 ID）也认，淘汰时照样删", () => {
 	surge.reset();
 	const old = "d".repeat(32);
-	surge.store.set(`SiriLLMImage_${old}`, JSON.stringify({ mime: "image/png", b64: "QUJD" }));
-	surge.store.set("SiriLLM", JSON.stringify({ images: [old] }));
+	surge.store.set(`SiriZhiLian19Image_${old}`, JSON.stringify({ mime: "image/png", b64: "QUJD" }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ images: [old] }));
 	saveImage({ id: ID, mime: "image/png", b64: "QUJD" });
 	assert.deepEqual(readState().images, [{ id: old, n: 1 }, { id: ID, n: 1 }]);
 	for (let i = 0; i < 4; i++) saveImage({ id: String(i).repeat(32), mime: "image/png", b64: "QUJD" });
 	assert.equal(readState().images.length, 5);
-	assert.equal(surge.store.has(`SiriLLMImage_${old}`), false);
+	assert.equal(surge.store.has(`SiriZhiLian19Image_${old}`), false);
 });

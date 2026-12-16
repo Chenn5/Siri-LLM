@@ -48,7 +48,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
-	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-Siri-Token": "abc123" }, method: "POST", credentials: "omit" });
+	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-SiriZhiLian19-Token": "abc123" }, method: "POST", credentials: "omit" });
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 sk-s…cdef");
 	assert.equal(panel.input("对话模型", "密钥").value, "");
 	assert.equal(panel.input("对话模型", "密钥").hasClass("secret"), true, "输入的密钥用圆点遮住");

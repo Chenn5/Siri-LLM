@@ -12,8 +12,8 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 | --- | --- |
 | `prod-yabuli.qianwen.com/v1/sessions/responses`，以及追问用的 `prod-yabuli.qianwen.com/v1/sessions/<会话号>/responses`（Siri 对话、写作工具、视觉智能） | 改调你配置的模型，再按千问的格式把完整结果交给 Siri；模型决定画图时，再去调画图接口 |
 | `oauth2-open.qianwen.com/gateway/oauth2/me`（账号信息） | 把原来显示的手机号换成当前的模型名和余额 |
-| `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-llm/…`（图片） | Siri 来取我们生成的图片时，直接返回存在 Surge 本地的那张，不访问外网 |
-| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `oauth2-open.qianwen.com/siri-llm/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
+| `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-zhilian19/…`（图片） | Siri 来取我们生成的图片时，直接返回存在 Surge 本地的那张，不访问外网 |
+| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `oauth2-open.qianwen.com/siri-zhilian19/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
 
 - 对话请求不会再发给千问。
 - 第一个地址上其实有三种请求：Siri 的对话、写作工具里的「撰写」、相机的视觉智能。模块靠请求的 User-Agent 分开处理，每一种都能单独开关，见[接管开关](#接管开关)、[创作](#创作写作工具)、[视觉智能](#视觉智能)。
@@ -28,13 +28,13 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 
 使用 Surge 时，确认已开启 MITM 并信任证书，Siri 的流量走 Surge。
 
-在 Surge 里安装模块（链接见[首页](../README.md#安装)），脚本会自动下载。脚本默认一天更新一次，想马上用新版，在 Surge 里手动更新模块。
+在 Surge 里安装模块（链接见[首页](../README.md#小火箭安装)），脚本会自动下载。脚本默认一天更新一次，想马上用新版，在 Surge 里手动更新模块。
 
 自己构建、或把脚本放进本地的配置目录，见[开发说明](DEVELOPMENT.md#自己托管脚本)。
 
 ## Loon、Quantumult X、Stash
 
-这三个工具各有一份配置文件，链接见[首页](../README.md#安装)。脚本和功能与 Surge 相同，下文以 Surge 为例，「模块参数」「Surge 面板」「Surge 日志」换成对应工具的说法。不同的地方：
+这三个工具各有一份配置文件，链接见[首页](../README.md#小火箭安装)。脚本和功能与 Surge 相同，下文以 Surge 为例，「模块参数」「Surge 面板」「Surge 日志」换成对应工具的说法。不同的地方：
 
 | 工具 | 参数 | 状态 |
 | --- | --- | --- |
@@ -310,7 +310,7 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 **和模块参数的关系**
 
 - 面板里保存过的项优先于模块参数；没保存过的项仍然用模块参数。所有脚本（对话、账号名、Surge 面板、图片）读的都是合并后的结果。
-- 保存的设置存在代理工具的本地存储里（键名 `SiriLLMSettings`）。「恢复为模块参数」会把它们全部清掉。
+- 面板设置和智联 2.x 共用本机存储的 `SiriZhiLianSettings`。「恢复为模块参数」会把它们全部清掉。
 - 保存一个空值也算数：比如在面板里选「不画图」，会盖住模块参数里填的 `ImageProvider`。
 
 **安全**
@@ -334,7 +334,7 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 
 ## Surge 面板
 
-「Siri 智联」的 Surge 面板用于查看运行状态。
+「Siri 智联 · 1.9.1」的 Surge 面板用于查看运行状态。
 
 ```
 对话  DeepSeek · deepseek-flash

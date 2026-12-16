@@ -118,14 +118,14 @@ test("state：绘图配置的问题单独说明，不受对话配置是否完整
 test("state：状态里有最近一次测试的说明，和 Surge 面板用同一套写法；只对当时测的服务商和模型有效", async () => {
 	fresh({ Provider: "relay", RelayURL: "http://127.0.0.1:1/v1", RelayModel: "m" });
 	const T = new Date("2026-11-05T03:12:00").getTime();
-	surge.store.set("SiriLLM", JSON.stringify({ ok: 3, fail: 1, test: { ok: false, t: T, ms: 800, provider: "relay", model: "m", error: "超时" } }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ ok: 3, fail: 1, test: { ok: false, t: T, ms: 800, provider: "relay", model: "m", error: "超时" } }));
 	const { status } = await api("state");
 	assert.equal(status.test, "失败 · 11-05 03:12 · 0.8 秒 · 超时");
 	assert.equal(status.testOk, false);
 	assert.deepEqual(Object.keys(status).sort(), ["accountName", "balance", "balanceSupported", "test", "testOk"], "请求和累计次数改由 stats / history 给，状态里不再重复");
 
 	fresh({ Provider: "relay", RelayURL: "http://127.0.0.1:1/v1", RelayModel: "other-model" });
-	surge.store.set("SiriLLM", JSON.stringify({ test: { ok: true, t: T, ms: 800, provider: "relay", model: "m" } }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ test: { ok: true, t: T, ms: 800, provider: "relay", model: "m" } }));
 	const stale = (await api("state")).status;
 	assert.equal(stale.test, "", "测试结果只对当时的服务商和模型有效");
 	assert.equal(stale.testOk, null);
@@ -403,7 +403,7 @@ test("balance：重新查余额（忽略缓存）并给出新的账号名；不�
 test("reset 清掉面板里保存的全部设置，改回用模块参数；clear-stats 只清统计，不动设置", async () => {
 	fresh({ Provider: "grok", GrokKey: "xai-abcdefghijkl" });
 	await api("save", { set: { Provider: "claude", ClaudeKey: "sk-ant-abcdefghijk" } });
-	surge.store.set("SiriLLM", JSON.stringify({ ok: 2, fail: 1, last: { ok: true, kind: "text", t: 1, ms: 1, chars: 1 }, balance: { id: "x", text: "¥1.00", t: 1 }, images: ["a"] }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ ok: 2, fail: 1, last: { ok: true, kind: "text", t: 1, ms: 1, chars: 1 }, balance: { id: "x", text: "¥1.00", t: 1 }, images: ["a"] }));
 
 	let view = await api("clear-stats");
 	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "" });
@@ -540,7 +540,7 @@ test("state：统计和请求记录——成功率、放行次数、平均耗时
 	fresh({ Provider: "relay", RelayURL: "http://127.0.0.1:1/v1", RelayModel: "m" });
 	const T = new Date("2026-11-05T03:12:00").getTime();
 	surge.store.set(
-		"SiriLLM",
+		"SiriZhiLian19",
 		JSON.stringify({
 			ok: 3,
 			fail: 1,
@@ -575,14 +575,14 @@ test("state：一条请求都没有时，成功率是 null，平均耗时是空�
 	const view = await api("state");
 	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "" });
 	assert.deepEqual(view.history, []);
-	surge.store.set("SiriLLM", JSON.stringify({ ok: 0, fail: 2, history: "坏掉的" }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ ok: 0, fail: 2, history: "坏掉的" }));
 	const bad = await api("state");
 	assert.deepEqual([bad.stats.rate, bad.history], [0, []], "记录坏了也不报错；全失败时成功率是 0");
 });
 
 test("clear-stats：连放行次数和请求记录也一起清掉", async () => {
 	fresh({});
-	surge.store.set("SiriLLM", JSON.stringify({ ok: 2, fail: 1, passed: 4, history: [{ t: 1, ok: true, kind: "text", ms: 1, chars: 1 }, { t: 2, pass: true, feature: "chat" }] }));
+	surge.store.set("SiriZhiLian19", JSON.stringify({ ok: 2, fail: 1, passed: 4, history: [{ t: 1, ok: true, kind: "text", ms: 1, chars: 1 }, { t: 2, pass: true, feature: "chat" }] }));
 	const view = await api("clear-stats");
 	assert.deepEqual([view.stats.passed, view.stats.total, view.history.length], [0, 0, 0]);
 });

@@ -6,7 +6,7 @@ import { IMAGE_GONE } from "../src/siri.mjs";
 
 const say = (role, text) => ({ role, parts: [{ type: "text", text }] });
 const TALK = [say("user", "你好"), say("assistant", "你好，我是你的模型")];
-const stored = () => JSON.parse(surge.store.get("SiriLLMSessions"));
+const stored = () => JSON.parse(surge.store.get("SiriZhiLian19Sessions"));
 const photo = chars => ({ type: "image", mime: "image/jpeg", data: "A".repeat(chars) });
 const withPhoto = (chars, text = "") => ({ role: "user", parts: text ? [photo(chars), { type: "text", text }] : [photo(chars)] });
 const GONE = { type: "text", text: IMAGE_GONE };
@@ -15,7 +15,7 @@ test("没存过的会话、存储里是坏数据：取回来都是空数组", ()
 	surge.reset();
 	assert.deepEqual(recallConversation("sess_none"), []);
 	for (const garbage of ["", "oops", "5", "null", "[]", '{"sess_a":5}', '{"sess_a":{"messages":"x","t":1}}', '{"sess_a":{"messages":[]}}']) {
-		surge.store.set("SiriLLMSessions", garbage);
+		surge.store.set("SiriZhiLian19Sessions", garbage);
 		assert.deepEqual(recallConversation("sess_a", 10), [], garbage);
 	}
 });
@@ -81,7 +81,7 @@ test("照片跟着存：追问时原样取回，位置和内容不变，不改�
 	const messages = [{ role: "user", parts: [{ type: "image", mime: "image/jpeg", data: "QUJDRA==" }] }, say("assistant", "一只猫"), say("user", "它几岁了"), say("assistant", "两岁左右")];
 	rememberConversation("sess_a", messages, 1);
 	assert.deepEqual(recallConversation("sess_a", 1), messages);
-	assert.ok(surge.store.get("SiriLLMSessions").includes("QUJDRA=="));
+	assert.ok(surge.store.get("SiriZhiLian19Sessions").includes("QUJDRA=="));
 	assert.equal(messages[0].parts[0].type, "image");
 });
 
@@ -97,7 +97,7 @@ test("照片合计有上限：从最新的往回留，放不下的换成一句�
 		[photo(size), { type: "text", text: "答" }, photo(size), { type: "text", text: "答" }],
 	);
 	assert.deepEqual(recallConversation("sess_text", 3), TALK);
-	assert.ok(surge.store.get("SiriLLMSessions").length < 4_000_000, "整块存储不能逼近 Surge 的 4MB 上限");
+	assert.ok(surge.store.get("SiriZhiLian19Sessions").length < 4_000_000, "整块存储不能逼近 Surge 的 4MB 上限");
 });
 
 test("同一段对话里的照片超过额度：留最新的，最早的换成一句说明", () => {
@@ -147,7 +147,7 @@ test("带着照片存不进去（比如太大）：去掉照片再存一次，�
 
 test("存储里有坏掉的旧会话（消息不是数组）：不拦着新的存进去，顺手清掉", () => {
 	surge.reset();
-	surge.store.set("SiriLLMSessions", JSON.stringify({ sess_bad: { t: 5, messages: "x" } }));
+	surge.store.set("SiriZhiLian19Sessions", JSON.stringify({ sess_bad: { t: 5, messages: "x" } }));
 	assert.equal(rememberConversation("sess_a", TALK, 10), true);
 	assert.deepEqual(Object.keys(stored()), ["sess_a"]);
 });

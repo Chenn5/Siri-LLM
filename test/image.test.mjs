@@ -8,7 +8,7 @@ import { loadImage } from "../src/state.mjs";
 import { fakeJpeg, fakePng, penguinGif, reply, startFakeProvider, startUpstream, stubHttp } from "./helpers.mjs";
 
 const imageCfg = (baseURL, extra = {}) => ({ ok: true, provider: "relay", label: "中转", baseURL, key: "k-img", model: "img-1", extra });
-const storedKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_"));
+const storedKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriZhiLian19Image_"));
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
 const geminiCfg = (model = "gemini-nano-banana-3", baseURL = `${GOOGLE}/v1beta/openai`) => ({ ok: true, provider: "gemini", label: "Gemini", baseURL, key: "AIza-1", model, extra: {} });
@@ -172,7 +172,7 @@ test("publishImage：存进本地存储，地址在千问图片的主机名下�
 	assert.match(png.url, new RegExp(`^https://${IMAGE_HOST.replaceAll(".", "\\.")}${IMAGE_PATH}[0-9a-f]{32}\\.png$`));
 	assert.deepEqual([png.width, png.height], [800, 600]);
 	const id = /([0-9a-f]{32})\.png$/.exec(png.url)[1];
-	const saved = JSON.parse(surge.store.get(`SiriLLMImage_${id}`));
+	const saved = JSON.parse(surge.store.get(`SiriZhiLian19Image_${id}`));
 	assert.equal(saved.mime, "image/png");
 	assert.equal(saved.b64, bytesToBase64(fakePng(800, 600)));
 
@@ -192,15 +192,15 @@ test("publishImage：只保留最新的 5 张，旧的被删掉", () => {
 	surge.reset();
 	const ids = Array.from({ length: 7 }, (_, i) => /([0-9a-f]{32})\.png$/.exec(publishImage(fakePng(100 + i, 100)).url)[1]);
 	assert.equal(storedKeys().length, 5);
-	assert.deepEqual(storedKeys().sort(), ids.slice(2).map(id => `SiriLLMImage_${id}`).sort());
-	assert.deepEqual(JSON.parse(surge.store.get("SiriLLM")).images, ids.slice(2).map(id => ({ id, n: 1 })));
+	assert.deepEqual(storedKeys().sort(), ids.slice(2).map(id => `SiriZhiLian19Image_${id}`).sort());
+	assert.deepEqual(JSON.parse(surge.store.get("SiriZhiLian19")).images, ids.slice(2).map(id => ({ id, n: 1 })));
 });
 
 test("publishImage：超过一块的大图分块存，上限那么大的图也存得下，取回来一字节不差", () => {
 	surge.reset();
 	const big = fakePng(4000, 3000, 3_000_000);
 	const id = /([0-9a-f]{32})\.png$/.exec(publishImage(big).url)[1];
-	assert.deepEqual(storedKeys().sort(), [`SiriLLMImage_${id}`, `SiriLLMImage_${id}_1`], "3 MB 的图以前会被拒绝");
+	assert.deepEqual(storedKeys().sort(), [`SiriZhiLian19Image_${id}`, `SiriZhiLian19Image_${id}_1`], "3 MB 的图以前会被拒绝");
 	assert.equal(loadImage(id).b64, bytesToBase64(big));
 
 	surge.reset();
@@ -219,7 +219,7 @@ test("inspectImage：给出格式和尺寸；太大、认不出格式时抛出�
 	assert.throws(() => inspectImage(fakePng(8, 8, MAX_IMAGE_BYTES)), /图片太大（18\.1 MB），超过了本地能存的 18\.0 MB/);
 	assert.throws(() => inspectImage(Uint8Array.from([1, 2, 3])), /图片格式不支持/);
 	assert.equal(storedKeys().length, 0);
-	assert.equal(surge.store.has("SiriLLM"), false);
+	assert.equal(surge.store.has("SiriZhiLian19"), false);
 });
 
 test("generateImage：生成和下载被断开都会重发一次；下载只能用生成剩下的时间", async t => {

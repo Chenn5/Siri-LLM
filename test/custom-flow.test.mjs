@@ -39,7 +39,7 @@ async function trigger({ args, headers, body = ask() }) {
 	return { out, frames, ...joinDeltas(frames) };
 }
 
-const state = () => JSON.parse(surge.store.get("SiriLLM"));
+const state = () => JSON.parse(surge.store.get("SiriZhiLian19"));
 const responsesReply = (...parts) => ({ status: "completed", error: null, output: [{ type: "message", role: "assistant", content: parts.map(text => ({ type: "output_text", text })) }] });
 const openaiReply = content => ({ choices: [{ message: { role: "assistant", content } }] });
 

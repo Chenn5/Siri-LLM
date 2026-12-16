@@ -36,7 +36,7 @@ test("切换简约主题与恢复默认：实时同步 html.theme-minimal 类名
 	assert.deepEqual(plain(api.look()), { theme: "minimal" });
 	assert.equal(env.documentElement.classList.contains("theme-minimal"), true);
 	assert.deepEqual(env.themeColors(), ["#f2f2f7", "#f2f2f7", "#000000"]);
-	assert.deepEqual(JSON.parse(env.stored.get("siri-llm-look")), { theme: "minimal" });
+	assert.deepEqual(JSON.parse(env.stored.get("siri-zhilian19-look")), { theme: "minimal" });
 
 	api.set({ theme: "neon" });
 	assert.equal(api.look().theme, "minimal");
@@ -51,7 +51,7 @@ test("切换简约主题与恢复默认：实时同步 html.theme-minimal 类名
 	assert.deepEqual(plain(api.look()), DEFAULTS);
 	assert.equal(env.documentElement.classList.contains("theme-minimal"), false);
 	assert.deepEqual(env.themeColors(), ["#eef2f6", "#eef2f6", "#0f131a"]);
-	assert.equal(env.stored.has("siri-llm-look"), false);
+	assert.equal(env.stored.has("siri-zhilian19-look"), false);
 });
 
 test("Safari 顶栏滚动衔接与深浅色变化通知：页面在顶部时不加分割线类名，向下滚动后加上 scrolled，切换深色时主 theme-color 同步更新", () => {

@@ -205,11 +205,11 @@ test("clearSettings：默认全清；keepCustom 只保留自定义服务商（�
 
 	clearSettings();
 	assert.deepEqual(readSettings(), {});
-	assert.equal(surge.store.has("SiriLLMSettings"), false);
+	assert.equal(surge.store.has("SiriZhiLianSettings"), false);
 
 	saveSettings({ set: { Provider: "claude" } });
 	clearSettings({ keepCustom: true });
-	assert.equal(surge.store.has("SiriLLMSettings"), false, "没有自定义服务商可留，存储整个删掉");
+	assert.equal(surge.store.has("SiriZhiLianSettings"), false, "没有自定义服务商可留，存储整个删掉");
 });
 
 test("loadArgs：自定义服务商的设置和别的设置一起并进参数，所有脚本都能读到", () => {

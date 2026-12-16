@@ -31,7 +31,7 @@ function run(env, file, { argument, body, url = SIRI_URL, headers = {}, method =
 }
 
 /** Quantumult X 没有模块参数，Stash 的覆写参数要自己传 $argument：不传时设置只能是设置面板存下来的 */
-const saveSettings = (env, settings) => env.store.set("SiriLLMSettings", JSON.stringify(settings));
+const saveSettings = (env, settings) => env.store.set("SiriZhiLianSettings", JSON.stringify(settings));
 const relaySettings = up => ({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m", RelayKey: "k" });
 
 test("Quantumult X：请求脚本走通一次 Siri 请求，交给 $done 的是 QX 的响应形状，设置和状态都在 $prefs 里", async t => {
@@ -39,19 +39,19 @@ test("Quantumult X：请求脚本走通一次 Siri 请求，交给 $done 的是 
 	t.after(() => up.close());
 	const qx = createQuantumultX();
 	saveSettings(qx, relaySettings(up));
-	const out = await run(qx, "SiriLLM.request.js", { body: ask });
+	const out = await run(qx, "SiriZhiLian19.request.js", { body: ask });
 	assert.equal(qx.done.length, 1);
 	assert.equal(out.status, "HTTP/1.1 200 OK", "QX 要状态行，不是 { response }");
 	assert.ok(!("response" in out));
 	assert.match(out.headers["Content-Type"], /text\/event-stream/);
 	assert.equal(joinDeltas(parseFrames(out.body)).json.content, "来自 QX 的回答");
-	assert.equal(JSON.parse(qx.store.get("SiriLLM")).ok, 1);
+	assert.equal(JSON.parse(qx.store.get("SiriZhiLian19")).ok, 1);
 	assert.equal(up.requests[0].headers.authorization, "Bearer k");
 });
 
 test("Quantumult X：配置没填好时，提示去设置面板补（QX 没有模块参数）", async () => {
 	const qx = createQuantumultX();
-	const out = await run(qx, "SiriLLM.request.js", { body: ask });
+	const out = await run(qx, "SiriZhiLian19.request.js", { body: ask });
 	assert.equal(joinDeltas(parseFrames(out.body)).json.content, "还没配置好\n原因：Grok 的密钥（GrokKey）没填。\n处理：请在设置面板里补上（iOS 设置 > 千问 > 反馈与申诉）。");
 });
 
@@ -65,7 +65,7 @@ test("Quantumult X：放行 = 自己把原请求发给原服务器，响应原�
 	qx.route = url => url.replace(`https://${SIRI_HOST}`, up.url);
 	saveSettings(qx, { EnableChat: "0" });
 	const headers = { Authorization: "Bearer abc", "User-Agent": "Siri (iPhone - Version 27.3.0)", Host: SIRI_HOST, "Content-Length": "999", "Accept-Encoding": "gzip", ":authority": SIRI_HOST };
-	const out = await run(qx, "SiriLLM.request.js", { body: ask, headers });
+	const out = await run(qx, "SiriZhiLian19.request.js", { body: ask, headers });
 	assert.equal(out.status, "HTTP/1.1 200 OK");
 	assert.equal(out.body, "data: 原服务器的回答\n\n");
 	assert.match(out.headers["content-type"], /text\/event-stream/);
@@ -85,11 +85,11 @@ test("Quantumult X：放行时连不上原服务器，给 502，不会没有响�
 	const qx = createQuantumultX();
 	qx.route = () => "http://127.0.0.1:1/v1/sessions/responses";
 	saveSettings(qx, { Provider: "grok", GrokKey: "k" });
-	const out = await run(qx, "SiriLLM.request.js", { body: JSON.stringify({ hello: 1 }) });
+	const out = await run(qx, "SiriZhiLian19.request.js", { body: JSON.stringify({ hello: 1 }) });
 	assert.equal(out.status, "HTTP/1.1 502 Bad Gateway");
 	assert.equal(out.body, "Bad Gateway");
 	assert.equal(qx.notifications.length, 1);
-	assert.equal(qx.notifications[0].title, "Siri 智联");
+	assert.equal(qx.notifications[0].title, "Siri 智联 · 1.9.1");
 	assert.equal(qx.notifications[0].subtitle, "请求格式看不懂，已交给千问");
 });
 
@@ -106,13 +106,13 @@ test("Quantumult X：画图——上游给网址就用 $task.fetch 的 bodyBytes
 	t.after(() => up.close());
 	const qx = createQuantumultX();
 	saveSettings(qx, { ...relaySettings(up), ImageProvider: "relay", ImageModel: "img" });
-	const out = await run(qx, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "嘿Siri让千问画一只企鹅" }])) });
+	const out = await run(qx, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "嘿Siri让千问画一只企鹅" }])) });
 	const frames = parseFrames(out.body);
 	assert.equal(joinDeltas(frames).json.content, "一只企鹅");
 	const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
 	assert.ok(qx.calls.some(call => call.url.endsWith("/files/a.png")));
 
-	const served = await run(qx, "SiriLLM.image.js", { url, method: "GET" });
+	const served = await run(qx, "SiriZhiLian19.image.js", { url, method: "GET" });
 	assert.equal(served.status, "HTTP/1.1 200 OK");
 	assert.equal(served.headers["Content-Type"], "image/png");
 	assert.ok(Buffer.from(served.bodyBytes).equals(Buffer.from(png)), "图片字节一个不差");
@@ -122,23 +122,23 @@ test("Quantumult X：画图——上游给网址就用 $task.fetch 的 bodyBytes
 test("Quantumult X：设置面板——「反馈与申诉」跳到面板，页面知道自己在 QX 里，接口能读到 POST 的请求体并存进 $prefs", async () => {
 	const qx = createQuantumultX();
 	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(qx, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+	const entry = await run(qx, "SiriZhiLian19.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
 	assert.equal(entry.status, "HTTP/1.1 302 Found");
 	const location = new URL(entry.headers.Location);
 	const token = location.searchParams.get("t");
 	assert.match(token, /^[0-9a-f]{32}$/);
 
-	const page = await run(qx, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}?t=${token}`, method: "GET" });
+	const page = await run(qx, "SiriZhiLian19.web.js", { url: `${origin}${PANEL_PATH}?t=${token}`, method: "GET" });
 	assert.equal(page.status, "HTTP/1.1 200 OK");
 	assert.ok(page.body.includes('"app":"Quantumult X"'));
 
-	const post = (action, body) => run(qx, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) });
+	const post = (action, body) => run(qx, "SiriZhiLian19.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-sirizhilian19-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) });
 	const state = JSON.parse((await post("state", {})).body);
 	assert.equal(state.ok, true);
 	assert.equal(state.values.Provider, "grok");
 	const saved = JSON.parse((await post("save", { set: { Timeout: "45" } })).body);
 	assert.equal(saved.ok, true);
-	assert.equal(JSON.parse(qx.store.get("SiriLLMSettings")).Timeout, "45");
+	assert.equal(JSON.parse(qx.store.get("SiriZhiLianSettings")).Timeout, "45");
 });
 
 test("Loon：$argument 是对象（值可以是数字），请求走通；本地响应还是 { response }，放行是 {}，通知走 $notification", async t => {
@@ -146,11 +146,11 @@ test("Loon：$argument 是对象（值可以是数字），请求走通；本地
 	t.after(() => up.close());
 	const loon = createLoon();
 	const argument = { ...relaySettings(up), Timeout: 60, EnableChat: "1", LogLevel: "WARN", ImageProvider: "" };
-	const out = await run(loon, "SiriLLM.request.js", { body: ask, argument });
+	const out = await run(loon, "SiriZhiLian19.request.js", { body: ask, argument });
 	assert.equal(out.response.status, 200);
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "来自 Loon 的回答");
 
-	const passThrough = await run(loon, "SiriLLM.request.js", { body: JSON.stringify({ hello: 1 }), argument });
+	const passThrough = await run(loon, "SiriZhiLian19.request.js", { body: JSON.stringify({ hello: 1 }), argument });
 	assert.equal(JSON.stringify(passThrough), "{}");
 	assert.equal(loon.notifications.length, 1);
 	assert.equal(loon.notifications[0].subtitle, "请求格式看不懂，已交给千问");
@@ -158,18 +158,18 @@ test("Loon：$argument 是对象（值可以是数字），请求走通；本地
 
 test("Loon：配置没填好时，提示去 Loon 的插件参数补", async () => {
 	const loon = createLoon();
-	const out = await run(loon, "SiriLLM.request.js", { body: ask, argument: { Provider: "claude", ClaudeKey: "" } });
+	const out = await run(loon, "SiriZhiLian19.request.js", { body: ask, argument: { Provider: "claude", ClaudeKey: "" } });
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "还没配置好\n原因：Claude 的密钥（ClaudeKey）没填。\n处理：请在 Loon 的插件参数里补上。");
 });
 
 /** 走一遍设置面板：入口 → 保存一项 → 恢复，返回恢复之后的存储和状态 */
 async function saveThenReset(env) {
 	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(env, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+	const entry = await run(env, "SiriZhiLian19.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const post = async (action, body) => JSON.parse((await run(env, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) })).response.body);
+	const post = async (action, body) => JSON.parse((await run(env, "SiriZhiLian19.web.js", { url: `${origin}${PANEL_PATH}api/${action}`, headers: { "x-sirizhilian19-token": token, "sec-fetch-site": "same-origin" }, body: JSON.stringify(body) })).response.body);
 	assert.equal((await post("save", { set: { Timeout: "45" } })).ok, true);
-	assert.equal(JSON.parse(env.store.get("SiriLLMSettings")).Timeout, "45");
+	assert.equal(JSON.parse(env.store.get("SiriZhiLianSettings")).Timeout, "45");
 	assert.equal((await post("reset", {})).ok, true);
 	return post("state", {});
 }
@@ -177,21 +177,21 @@ async function saveThenReset(env) {
 test("Loon：恢复设置真的把存储项删掉（util 的 Storage 在 Loon 上删不掉）", async () => {
 	const loon = createLoon();
 	const state = await saveThenReset(loon);
-	assert.ok(!loon.store.has("SiriLLMSettings"), "写 undefined 就是删除");
+	assert.ok(!loon.store.has("SiriZhiLianSettings"), "写 undefined 就是删除");
 	assert.equal(state.values.Timeout, "60");
 });
 
 test("Stash：恢复设置写成空串（没有删除接口），读取仍然正常、回到默认值", async () => {
 	const stash = createStash();
 	const state = await saveThenReset(stash);
-	assert.equal(stash.store.get("SiriLLMSettings"), "");
+	assert.equal(stash.store.get("SiriZhiLianSettings"), "");
 	assert.equal(state.ok, true);
 	assert.equal(state.values.Timeout, "60");
 });
 
 test("Stash：配置没填好时提示去覆写参数或设置面板补；本地响应还是 { response }", async () => {
 	const stash = createStash();
-	const out = await run(stash, "SiriLLM.request.js", { body: ask });
+	const out = await run(stash, "SiriZhiLian19.request.js", { body: ask });
 	assert.equal(out.response.status, 200);
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "还没配置好\n原因：Grok 的密钥（GrokKey）没填。\n处理：请在 Stash 的覆写参数里补上，或在设置面板里补上（iOS 设置 > 千问 > 反馈与申诉）。");
 });
@@ -204,12 +204,12 @@ test("Stash：覆写参数——$argument 是 JSON 文本、开关是 true / fal
 	t.after(() => up.close());
 	const stash = createStash();
 	const values = { ...relaySettings(up), ImageProvider: "", MaxTokens: "", Timeout: "60", EnableChat: true, EnableCompose: true, EnableVision: true, EnableAccount: true, LogLevel: "WARN" };
-	const out = await run(stash, "SiriLLM.request.js", { body: ask, argument: stashArgument(values) });
+	const out = await run(stash, "SiriZhiLian19.request.js", { body: ask, argument: stashArgument(values) });
 	assert.equal(out.response.status, 200);
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "来自 Stash 的回答");
 	assert.equal(up.requests[0].headers.authorization, "Bearer k");
 
-	const off = await run(stash, "SiriLLM.request.js", { body: ask, argument: stashArgument({ ...values, EnableChat: false }) });
+	const off = await run(stash, "SiriZhiLian19.request.js", { body: ask, argument: stashArgument({ ...values, EnableChat: false }) });
 	assert.equal(JSON.stringify(off), "{}", "关掉的原样放行");
 	assert.equal(up.requests.length, 1, "放行时不再请求你的模型");
 });
@@ -219,11 +219,11 @@ test("Stash：设置面板里存下的设置盖过覆写参数，清掉之后回
 	t.after(() => up.close());
 	const stash = createStash();
 	const argument = stashArgument({ ...relaySettings(up), RelayModel: "from-params" });
-	await run(stash, "SiriLLM.request.js", { body: ask, argument });
+	await run(stash, "SiriZhiLian19.request.js", { body: ask, argument });
 	saveSettings(stash, { RelayModel: "from-panel" });
-	await run(stash, "SiriLLM.request.js", { body: ask, argument });
-	stash.store.set("SiriLLMSettings", "");
-	await run(stash, "SiriLLM.request.js", { body: ask, argument });
+	await run(stash, "SiriZhiLian19.request.js", { body: ask, argument });
+	stash.store.set("SiriZhiLianSettings", "");
+	await run(stash, "SiriZhiLian19.request.js", { body: ask, argument });
 	assert.deepEqual(up.requests.map(request => request.body.model), ["from-params", "from-panel", "from-params"]);
 });
 
@@ -232,20 +232,20 @@ test("Stash：值里有引号、换行、& = 和 ${args.x} 字样也原样收到
 	t.after(() => up.close());
 	const stash = createStash();
 	const system = '回答要"简短"\n不要用 & = % + 这些字符\\，也别展开 ${args.RelayKey}';
-	await run(stash, "SiriLLM.request.js", { body: ask, argument: stashArgument({ ...relaySettings(up), SystemPrompt: system }) });
+	await run(stash, "SiriZhiLian19.request.js", { body: ask, argument: stashArgument({ ...relaySettings(up), SystemPrompt: system }) });
 	assert.ok(up.requests[0].body.messages[0].content.startsWith(`${system}\n`), "系统提示词原样放在最前面（后面会附上当前时间）");
 });
 
 test("Stash：首页磁贴和设置面板也读覆写参数，面板里没存过的项显示覆写参数里的值", async () => {
 	const stash = createStash();
 	const argument = stashArgument({ Provider: "relay", RelayURL: "http://127.0.0.1:9/v1", RelayModel: "m", RelayKey: "k", EnableCompose: false });
-	const tile = await run(stash, "SiriLLM.panel.js", { argument });
+	const tile = await run(stash, "SiriZhiLian19.panel.js", { argument });
 	assert.match(tile.content, /对话 {2}中转 · m/);
 
 	const origin = `https://${OAUTH_HOST}`;
-	const entry = await run(stash, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET", argument });
+	const entry = await run(stash, "SiriZhiLian19.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET", argument });
 	const token = new URL(entry.response.headers.Location).searchParams.get("t");
-	const state = JSON.parse((await run(stash, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}api/state`, headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: "{}", argument })).response.body);
+	const state = JSON.parse((await run(stash, "SiriZhiLian19.web.js", { url: `${origin}${PANEL_PATH}api/state`, headers: { "x-sirizhilian19-token": token, "sec-fetch-site": "same-origin" }, body: "{}", argument })).response.body);
 	assert.equal(state.values.RelayModel, "m");
 	assert.equal(state.values.EnableCompose, "0", "开关的 false 变成 0");
 	assert.deepEqual(state.saved, [], "覆写参数不算面板存下的设置");
@@ -256,21 +256,21 @@ test("Stash：没被代入的参数模板（Stash 5.0 以前不认覆写参数�
 	t.after(() => up.close());
 	const template = '{"Provider":${args.Provider|json},"RelayURL":${args.RelayURL|json},"EnableChat":${args.EnableChat|json}}';
 	const stash = createStash();
-	const broken = await run(stash, "SiriLLM.request.js", { body: ask, argument: template });
+	const broken = await run(stash, "SiriZhiLian19.request.js", { body: ask, argument: template });
 	assert.match(joinDeltas(parseFrames(broken.response.body)).json.content, /Grok 的密钥（GrokKey）没填/);
 	saveSettings(stash, relaySettings(up));
-	const out = await run(stash, "SiriLLM.request.js", { body: ask, argument: template });
+	const out = await run(stash, "SiriZhiLian19.request.js", { body: ask, argument: template });
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "来自面板设置的回答");
 });
 
 test("Stash：首页磁贴拿到的是 title / content / backgroundColor / icon（没有 Surge 的 style），颜色和图标跟着状态", async () => {
 	const stash = createStash();
-	const broken = await run(stash, "SiriLLM.panel.js", {});
-	assert.deepEqual([broken.title, broken.backgroundColor, broken.icon, "style" in broken], ["Siri 智联", "#FF453A", "xmark.circle", false]);
+	const broken = await run(stash, "SiriZhiLian19.panel.js", {});
+	assert.deepEqual([broken.title, broken.backgroundColor, broken.icon, "style" in broken], ["Siri 智联 · 1.9.1", "#FF453A", "xmark.circle", false]);
 	assert.match(broken.content, /提示 {2}Grok 的密钥/);
 
 	saveSettings(stash, { Provider: "relay", RelayURL: "http://127.0.0.1:9/v1", RelayModel: "m", RelayKey: "k" });
-	const ready = await run(stash, "SiriLLM.panel.js", {});
+	const ready = await run(stash, "SiriZhiLian19.panel.js", {});
 	assert.deepEqual([ready.backgroundColor, ready.icon, "style" in ready], ["#636366", "waveform", false]);
 	assert.match(ready.content, /对话 {2}中转 · m/);
 });
@@ -278,9 +278,9 @@ test("Stash：首页磁贴拿到的是 title / content / backgroundColor / icon�
 test("设置面板页面带着各工具的名字：Loon、Stash 也一样", async () => {
 	for (const [name, env] of [["Loon", createLoon()], ["Stash", createStash()]]) {
 		const origin = `https://${OAUTH_HOST}`;
-		const entry = await run(env, "SiriLLM.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
+		const entry = await run(env, "SiriZhiLian19.web.js", { url: `${origin}${ENTRY_PATH}`, method: "GET" });
 		const token = new URL(entry.response.headers.Location).searchParams.get("t");
-		const page = await run(env, "SiriLLM.web.js", { url: `${origin}${PANEL_PATH}?t=${token}`, method: "GET" });
+		const page = await run(env, "SiriZhiLian19.web.js", { url: `${origin}${PANEL_PATH}?t=${token}`, method: "GET" });
 		assert.ok(page.response.body.includes(`"app":"${name}"`), name);
 	}
 });
@@ -295,13 +295,40 @@ test("画图成功后图片放得进 Loon / Stash 的存储（超过 5 张时旧
 	for (const [name, env] of [["Loon", createLoon()], ["Stash", createStash()]]) {
 		const argument = name === "Loon" ? { ...relaySettings(up), ImageProvider: "relay", ImageModel: "img" } : undefined;
 		if (!argument) saveSettings(env, { ...relaySettings(up), ImageProvider: "relay", ImageModel: "img" });
-		for (let i = 0; i < 7; i++) await run(env, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: `嘿Siri让千问画图${i}` }])), argument });
-		const keys = [...env.store.keys()].filter(key => key.startsWith("SiriLLMImage_"));
+		for (let i = 0; i < 7; i++) await run(env, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: `嘿Siri让千问画图${i}` }])), argument });
+		const keys = [...env.store.keys()].filter(key => key.startsWith("SiriZhiLian19Image_"));
 		const live = keys.filter(key => env.store.get(key) !== "");
 		assert.equal(live.length, 5, `${name} 只留最新的 5 张`);
 		if (name === "Loon") assert.equal(keys.length, 5, "Loon 上旧的真删掉了");
 		else assert.equal(keys.length, 7, "Stash 上旧的被写成空串");
 	}
+});
+
+test("Shadowrocket：1.9.1 沿用智联 2.x 设置，文字和语音对话独立保存", async t => {
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "可以听到" }] }] } }),
+	});
+	t.after(() => up.close());
+	const env = createShadowrocket();
+	env.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(env, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare" });
+	env.store.set("SiriLLMSettings", JSON.stringify({ EnableChat: "false" }));
+	env.store.set("SiriZhiLian", JSON.stringify({ ok: 5 }));
+	env.store.set("SiriZhiLianStages", JSON.stringify([{ kind: "Siri" }]));
+	env.store.set("SiriZhiLianSessions", JSON.stringify({ old: { messages: [] } }));
+	const before = new Map(env.store);
+	for (let i = 0; i < 12; i++) {
+		const query = "能听到吗" + i;
+		const body = JSON.stringify(siriBody([{ type: "text", text: (i % 2 ? "嘿 Siri，问千问，" : "") + query }]));
+		const result = await run(env, "SiriZhiLian19.request.js", { body, headers: { "User-Agent": "Siri (iPhone - Version 27.3.0)" } });
+		assert.equal(joinDeltas(parseFrames(result.response.body)).json.content, "可以听到");
+		assert.deepEqual(up.requests.at(-1).body.input[0].content, [{ type: "input_text", text: query }]);
+	}
+	assert.equal(up.requests.length, 12);
+	for (const [key, value] of before) assert.equal(env.store.get(key), value, key);
+	assert.equal(JSON.parse(env.store.get("SiriZhiLian19")).ok, 12);
+	assert.ok(env.store.has("SiriZhiLian19Sessions"));
+	assert.ok(!env.store.has("SiriLLMSessions"));
 });
 
 test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能由取图脚本完整读回", async t => {
@@ -318,7 +345,7 @@ test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能�
 		Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare",
 		ImageFormat: "png", ImageQuality: "high", ImageSize: "1536x1024", ImageCompression: "75", MaxTokens: "600",
 	});
-	const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画张水墨山水" }])) });
+	const out = await run(rocket, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画张水墨山水" }])) });
 	const frames = parseFrames(out.response.body);
 	assert.equal(joinDeltas(frames).json.content, "水墨山水");
 	const [chat, draw] = up.requests;
@@ -327,9 +354,9 @@ test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能�
 	assert.equal(chat.body.reasoning_effort, undefined);
 	assert.equal(draw.url, "/v1/images/generations");
 	assert.deepEqual(draw.body, { model: "gpt-image-2.6-flare", prompt: "ink landscape", output_format: "png", quality: "high", size: "1536x1024" });
-	assert.equal(JSON.parse(rocket.store.get("SiriLLM")).images[0].n, 8);
+	assert.equal(JSON.parse(rocket.store.get("SiriZhiLian19")).images[0].n, 8);
 	const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
-	const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+	const served = await run(rocket, "SiriZhiLian19.image.js", { url, method: "GET" });
 	assert.equal(served.response.headers["Content-Type"], "image/png");
 	assert.ok(Buffer.from(served.response.body).equals(Buffer.from(png)));
 });
@@ -352,7 +379,7 @@ test("Shadowrocket 的 Responses 工具支持按需和固定 GIF，Siri 原样�
 			Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare",
 			ImageFormat: format, ImageCompression: "75", ImageSize: "auto",
 		});
-		const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画一张小企鹅挥手的 GIF 动图" }])) });
+		const out = await run(rocket, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画一张小企鹅挥手的 GIF 动图" }])) });
 		const frames = parseFrames(out.response.body);
 		assert.equal(joinDeltas(frames).json.content, "挥手的小企鹅");
 		const [chat, draw] = up.requests.splice(0);
@@ -363,7 +390,7 @@ test("Shadowrocket 的 Responses 工具支持按需和固定 GIF，Siri 原样�
 		assert.deepEqual(draw.body, { model: "gpt-image-2.6-flare", prompt: "penguin waving in a loop", output_format: "gif", frame_count: 9, frame_duration_ms: 200 });
 		const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
 		assert.match(url, /[0-9a-f]{32}\.gif$/);
-		const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+		const served = await run(rocket, "SiriZhiLian19.image.js", { url, method: "GET" });
 		assert.equal(served.response.headers["Content-Type"], "image/gif");
 		assert.ok(Buffer.from(served.response.body).equals(gif));
 	}
@@ -379,14 +406,14 @@ test("同一轮 Siri 设置下，普通请求保留 JPEG 压缩，动图请求�
 	const rocket = createShadowrocket();
 	rocket.route = url => url.replace("https://api.openai.com", up.url);
 	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", ImageProvider: "openai", ImageCompression: "80" });
-	const request = text => run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text }])) });
+	const request = text => run(rocket, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text }])) });
 	await request("画一只小企鹅");
 	assert.deepEqual(up.requests[1].body, { model: "gpt-image-2.6-flare", prompt: "a penguin", output_format: "jpeg", output_compression: 80 });
 	animated = true;
 	const result = await request("画一只挥手的小企鹅，做成动图");
 	assert.match(joinDeltas(parseFrames(result.response.body)).json.content, /请求了 GIF 动图，上游实际返回 PNG/);
 	assert.equal(up.requests.length, 4);
-	assert.equal(JSON.parse(rocket.store.get("SiriLLM")).images.length, 1);
+	assert.equal(JSON.parse(rocket.store.get("SiriZhiLian19")).images.length, 1);
 });
 
 test("Shadowrocket 先搜索再画 GIF，保留来源、绘图记录和原始动画", async t => {
@@ -403,7 +430,7 @@ test("Shadowrocket 先搜索再画 GIF，保留来源、绘图记录和原始动
 	const rocket = createShadowrocket();
 	rocket.route = url => url.replace("https://api.openai.com", up.url);
 	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", WebSearch: "required" });
-	const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "联网查一下企鹅的动作，再画成 GIF" }])) });
+	const out = await run(rocket, "SiriZhiLian19.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "联网查一下企鹅的动作，再画成 GIF" }])) });
 	const frames = parseFrames(out.response.body);
 	assert.equal(joinDeltas(frames).json.content, "挥动翅膀的小企鹅\n来源 [企鹅资料](https://example.org/penguin)");
 	const [chat, drawing] = up.requests;
@@ -413,9 +440,9 @@ test("Shadowrocket 先搜索再画 GIF，保留来源、绘图记录和原始动
 	assert.equal(drawing.url, "/v1/images/generations");
 	assert.equal(drawing.body.output_format, "gif");
 	assert.equal(drawing.body.tools, undefined);
-	const record = JSON.parse(rocket.store.get("SiriLLM")).history[0];
+	const record = JSON.parse(rocket.store.get("SiriZhiLian19")).history[0];
 	assert.deepEqual([record.kind, record.search, record.sources], ["image", "used", [source]]);
 	const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
-	const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+	const served = await run(rocket, "SiriZhiLian19.image.js", { url, method: "GET" });
 	assert.ok(Buffer.from(served.response.body).equals(gif));
 });

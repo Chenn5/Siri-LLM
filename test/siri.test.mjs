@@ -107,7 +107,7 @@ test("buildSiriBody：按 40 个字符切成多个 delta，拼回去与原文一
 	assert.equal(frames[1].data["session.response.created"].model, SIRI_MODEL_ID);
 });
 
-const IMAGE_URL = "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-llm/0123456789abcdef0123456789abcdef.png";
+const IMAGE_URL = "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-zhilian19/0123456789abcdef0123456789abcdef.png";
 const image = (extra = {}) => buildSiriImageBody({ url: IMAGE_URL, width: 800, height: 600, prompt: "a baby penguin", caption: "一只小企鹅", summary: "换一个小企鹅", continueUrl: "https://x.test", ...extra });
 
 test("画图回答：21 个事件，顺序与真实样本一致，且每个事件双重包装", () => {

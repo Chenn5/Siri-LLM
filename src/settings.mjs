@@ -7,7 +7,7 @@ import { Storage } from "./deps.mjs";
  * 面板里保存过的项优先于模块参数；没保存过的项仍然用模块参数。
  * 不同脚本之间要共享数据，必须用同一个显式键名（Surge 的限制），和 src/state.mjs 一样。
  */
-const KEY = "SiriLLMSettings";
+const KEY = "SiriZhiLianSettings";
 
 /**
  * 读出面板里保存的设置。

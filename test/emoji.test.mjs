@@ -137,7 +137,7 @@ test("Siri 里显示的各种回答（成功、配置错误、请求失败、画
 			await runPanel();
 			noEmoji(surge.done.at(-1).content, "面板");
 		}
-		setInput({ url: "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-llm/00000000000000000000000000000000.png", argument: argString({ LogLevel: "ALL" }) });
+		setInput({ url: "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-zhilian19/00000000000000000000000000000000.png", argument: argString({ LogLevel: "ALL" }) });
 		await serveImage();
 
 		// 设置面板：入口、页面、接口（令牌错误时的警告也算）
@@ -146,9 +146,9 @@ test("Siri 里显示的各种回答（成功、配置错误、请求失败、画
 		const link = surge.done.at(-1).response.headers.Location;
 		setInput({ url: link, argument: deepseek });
 		await web();
-		setInput({ url: "https://oauth2-open.qianwen.com/siri-llm/?t=00000000000000000000000000000000", argument: deepseek });
+		setInput({ url: "https://oauth2-open.qianwen.com/siri-zhilian19/?t=00000000000000000000000000000000", argument: deepseek });
 		await web();
-		setInput({ url: "https://oauth2-open.qianwen.com/siri-llm/api/state", argument: deepseek, body: "{}", headers: { "x-siri-token": new URL(link).searchParams.get("t"), "sec-fetch-site": "same-origin" } });
+		setInput({ url: "https://oauth2-open.qianwen.com/siri-zhilian19/api/state", argument: deepseek, body: "{}", headers: { "x-sirizhilian19-token": new URL(link).searchParams.get("t"), "sec-fetch-site": "same-origin" } });
 		await web();
 		noEmoji(surge.done.at(-1).response.body, "面板接口的响应");
 

@@ -11,7 +11,7 @@ const rows = panel => panel.content.split("\n");
 
 test("renderPanel：还没有任何记录", () => {
 	const panel = renderPanel(GOOD, {});
-	assert.equal(panel.title, "Siri 智联");
+	assert.equal(panel.title, "Siri 智联 · 1.9.1");
 	assert.equal(panel.style, "info");
 	assert.deepEqual(rows(panel), ["对话  Grok · grok-4.7", "密钥  xai-…ijkl", "绘图  未启用", "最近  还没收到过 Siri 请求", "测试  点刷新按钮试一下"]);
 });

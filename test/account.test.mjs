@@ -69,7 +69,7 @@ test("账号信息：配置没填好时显示「未配置」；请求头里没�
 	surge.reset();
 	const { json } = await ask({ args: { Provider: "grok" }, headers: {} });
 	assert.deepEqual(json, { id: "0", name: "Grok · 未配置" });
-	assert.equal((await ask({ args: { Provider: "bard" }, headers: {} })).json.name, "Siri 智联 · 未配置");
+	assert.equal((await ask({ args: { Provider: "bard" }, headers: {} })).json.name, "Siri 智联 · 1.9.1 · 未配置");
 });
 
 test("describeAccount：配置好了按模板生成，模板算出来是空的就退回服务商名；没配好显示「未配置」", () => {
@@ -78,7 +78,7 @@ test("describeAccount：配置好了按模板生成，模板算出来是空的�
 	assert.equal(describeAccount(cfg), "deepseek-flash");
 	assert.equal(describeAccount({ ...cfg, accountText: "{balance}" }), "DeepSeek");
 	assert.equal(describeAccount(resolveConfig({ Provider: "grok" })), "Grok · 未配置");
-	assert.equal(describeAccount(resolveConfig({ Provider: "bard" })), "Siri 智联 · 未配置");
+	assert.equal(describeAccount(resolveConfig({ Provider: "bard" })), "Siri 智联 · 1.9.1 · 未配置");
 });
 
 test("账号名脚本的开关：EnableAccount 为 0 时原样放行，不请求任何服务；默认和填其他值时照常改账号名", async t => {

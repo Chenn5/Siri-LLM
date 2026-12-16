@@ -6,7 +6,7 @@ import { Storage } from "./deps.mjs";
  * 令牌只出现在跳转后的面板地址和面板页面里，别的网页拿不到。
  * 链接超过两小时没人用就失效，要重新从设置里点一次「反馈与申诉」。
  */
-const KEY = "SiriLLMPanelToken";
+const KEY = "SiriZhiLian19PanelToken";
 /** 令牌多久没用就失效（毫秒） */
 export const TOKEN_TTL = 2 * 60 * 60 * 1000;
 
