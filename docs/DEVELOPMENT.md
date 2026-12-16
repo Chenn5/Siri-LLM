@@ -106,7 +106,9 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 截图版的 Siri 对话、视觉智能在首张图片进入 Responses 时设置 `store: true`。`src/session.mjs` 在 `SiriZhiLianSessions` 对应会话中保存文字和 `cloud`，不保存输入图片。`cloud` 记录服务商、接口地址、模型和上游响应 ID。下一轮 `previous_response_id` 指向最近成功的响应，`input` 仅包含新增消息和需要交还的 `function_call_output`。普通 JSON 和流式 `response.completed` 都从完整响应对象读取 ID。上游 ID 不写入阶段日志、最近请求或 Siri 回复。
 
-同一会话的首轮、连续追问、服务商拒绝存储和 18 MB 边界可用 `node --test --test-name-pattern="截图版" test/platform-runtime.test.mjs` 验证。
+最近的图片会话带有 `cloud.latest` 标记，在现有 6 段会话中保留一个位置。一小时没有成功回答就过期。新会话未附图、问题开头明确提到上张图时，`src/main.mjs` 检查服务商、接口地址和模型，匹配后只提交当前问题及必要的工具结果。成功时把标记移到新会话。原会话仍可单独追问，失效时只解除对应关联。新图未返回标识时清除旧标记，避免选中更早的图。
+
+同一会话连续追问、重新唤起 Siri、服务商拒绝存储和 18 MB 边界可用 `node --test --test-name-pattern="截图版" test/platform-runtime.test.mjs` 验证。
 
 模型请求体为字节时，`callModel` 同时启用 `$httpClient` 的 `binary-mode`。`responseText` 从 `body` 或 `bodyBytes` 读取正文，按 UTF-8 解码字节，再交给 JSON 或事件流解析器。阶段日志记录正文类型、HTTP 状态码和可用的字节数。
 

@@ -612,6 +612,105 @@ test("Shadowrocket 截图版：多轮只提交新消息，续接最近一次响�
 	assert.doesNotMatch(rocket.store.get("SiriZhiLianStages") + rocket.store.get("SiriZhiLian"), /resp_cloud_/);
 });
 
+test("Shadowrocket 截图版：重新唤起 Siri 可接回上张图，后续沿用新会话，只发当前问题", async t => {
+	let n = 0;
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_reopen_" + ++n) }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local", OpenAIModel: "gpt-6.3-astra" });
+	const first = await screenTurn(rocket, siriBody([samplePhoto, query("只读第一行")]));
+	const other = await screenTurn(rocket, siriBody([query("今天天气怎么样")]));
+	const reopened = await screenTurn(rocket, siriBody([query("嘿 Siri，问千问，继续刚才那张图片，第二行是什么？")]), undefined, { bytes: false });
+	assert.notEqual(reopened.id, first.id);
+	assert.ok(reopened.last.trace.steps.some(s => s.name === "已接回上次图片会话"));
+	await screenTurn(rocket, siriBody([query("第三行呢")]), reopened.id);
+	const question = "刚才那张图片第三行的六位数字是多少？";
+	await screenTurn(rocket, siriBody([query("问千问，" + question)]), other.id);
+	await screenTurn(rocket, siriBody([query("接着上次的截图，读一下标题")]));
+	const bodies = up.requests.map(r => r.body);
+	assert.deepEqual(bodies.map(b => b.previous_response_id), [undefined, undefined, "resp_reopen_1", "resp_reopen_3", "resp_reopen_4", "resp_reopen_5"]);
+	assert.deepEqual(bodies.map(b => b.store), [true, false, true, true, true, true]);
+	assert.deepEqual(bodies[4].input, [{ role: "user", content: [{ type: "input_text", text: question }] }]);
+	assert.ok(bodies.slice(1).every(b => b.input.length === 1 && !JSON.stringify(b.input).includes("base64")));
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianSessions"), /base64/);
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianStages") + rocket.store.get("SiriZhiLian"), /resp_reopen_|那张图片/);
+});
+
+test("Shadowrocket 截图版：新图优先，普通提问、主版和写作工具不跨会话，原会话仍可单独追问", async t => {
+	let n = 0;
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_image_" + ++n) }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local" });
+	const first = await screenTurn(rocket, visionBody([samplePhoto]));
+	const ask = query("刚才那张图，右边是什么？");
+	await screenTurn(rocket, siriBody([samplePhoto, ask]));
+	await screenTurn(rocket, siriBody([ask]), first.id);
+	await screenTurn(rocket, siriBody([query("第二行是什么？")]));
+	await screenTurn(rocket, siriBody([query("不要继续刚才那张图，改聊别的")]));
+	await screenTurn(rocket, siriBody([query("帮我画一张图")]));
+	await screenTurn(rocket, siriBody([ask]), undefined, { argument: "" });
+	await screenTurn(rocket, composeBody([ask]));
+	const sessions = Object.values(JSON.parse(rocket.store.get("SiriZhiLianSessions")));
+	assert.equal(sessions.length, 6);
+	assert.equal(sessions.find(entry => entry.cloud?.latest)?.cloud.id, "resp_image_2");
+	await screenTurn(rocket, siriBody([query("继续看上一张照片，左边是什么？")]));
+	const bodies = up.requests.map(r => r.body);
+	assert.equal(bodies[1].input[0].content[0].image_url, samplePhoto.image_url.url);
+	assert.deepEqual(bodies.map(b => b.previous_response_id), [undefined, undefined, "resp_image_1", undefined, undefined, undefined, undefined, undefined, "resp_image_2"]);
+});
+
+test("Shadowrocket 截图版：跨会话时缺少图片、模型或地址不匹配、本机超时均提示重发，不调用模型", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_recent") }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = () => up.url + "/v1/responses";
+	const settings = { Provider: "relay", RelayURL: "https://a.test/v1", RelayModel: "m", RelayFormat: "responses" };
+	const ask = () => screenTurn(rocket, siriBody([query("刚刚我发给你的那张截图里有什么？")]));
+	saveSettings(rocket, settings);
+	assert.match((await ask()).text, /重新发送图片/);
+	const first = await screenTurn(rocket, siriBody([samplePhoto]));
+	for (const patch of [{ RelayModel: "other" }, { RelayURL: "https://b.test/v1" }]) {
+		saveSettings(rocket, { ...settings, ...patch });
+		assert.match((await ask()).text, /重新发送图片/);
+	}
+	saveSettings(rocket, settings);
+	const sessions = JSON.parse(rocket.store.get("SiriZhiLianSessions"));
+	sessions[first.id].t -= 3600000;
+	rocket.store.set("SiriZhiLianSessions", JSON.stringify(sessions));
+	assert.match((await ask()).text, /已过期.*重新发送图片/);
+	assert.equal(JSON.parse(rocket.store.get("SiriZhiLianSessions"))[first.id].cloud, undefined);
+	assert.equal(up.requests.length, 1);
+});
+
+test("Shadowrocket 截图版：上游拒绝接回或新图不能保存时，不会选中更早的图片", async t => {
+	let n = 0;
+	const up = await startFakeProvider({ chat: ({ body }) => body.previous_response_id
+		? { status: 404, body: { error: { message: "Previous response 'resp_new' not found." } } }
+		: { body: cloudReply(["resp_old", "resp_new", "resp_later", undefined][n++]) } });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local" });
+	const send = () => screenTurn(rocket, siriBody([samplePhoto]));
+	const ask = () => screenTurn(rocket, siriBody([query("继续刚才那张图")]));
+	const older = await send();
+	const newer = await send();
+	const failed = await ask();
+	assert.match(failed.text, /云端图片会话.*重新发送/);
+	assert.doesNotMatch(JSON.stringify(failed), /resp_new|已接回上次图片会话/);
+	const sessions = JSON.parse(rocket.store.get("SiriZhiLianSessions"));
+	assert.equal(sessions[newer.id].cloud, undefined);
+	assert.equal(sessions[older.id].cloud.id, "resp_old");
+	assert.match((await ask()).text, /重新发送图片/);
+	await send();
+	await send();
+	assert.match((await ask()).text, /重新发送图片/);
+	assert.deepEqual(up.requests.map(r => r.body.previous_response_id), [undefined, undefined, "resp_new", undefined, undefined]);
+});
+
 test("Shadowrocket 截图版：服务商拒绝续接时提示重发，只清除失效的关联，错误记录不含响应标识", async t => {
 	const up = await startFakeProvider({ chat: ({ body }) => body.previous_response_id
 		? { status: 400, body: { error: { code: "previous_response_not_found", message: "Previous response 'resp_expired' not found." } } }

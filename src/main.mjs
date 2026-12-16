@@ -230,23 +230,42 @@ function modelFailure(cfg, error) {
 	return failure(cfg, reason, imageHint(error));
 }
 
+const SPEECH_GAPS = new RegExp("[\\s，,、：:]", "g");
+const LAST_IMAGE = new RegExp(
+	"^(?:请你?|帮我)?(?:继续|接着|再)?(?:看一下|看看?|分析|说说|追问|问|根据|关于|回到)?" +
+	"(?:(?:刚才|刚刚|上次|之前)(?:我?(?:给你)?(?:发|上传|分享)(?:给你)?)?的?(?:[那这]一?张)?|上一?张|最近一张)" +
+	"(?:屏幕截图|截图|截屏|照片|图(?!书|灵))",
+);
+
+/** 只在问题开头明确指向上一张图片时跨会话。附了新图就按新图处理。 */
+function asksAboutLastImage(asked) {
+	if (asked.at(-1)?.role !== "user" || asked.some(message => message.parts.some(part => part.type === "image"))) return false;
+	return LAST_IMAGE.test(userText(asked).replace(SPEECH_GAPS, ""));
+}
+
 /** 本机保留文字用于回看。云端追问只发送这一轮新增的消息。 */
-function openSession(url, asked, cfg, screen, canStore) {
+function openSession(url, { messages: asked, feature }, cfg, screen, canStore) {
 	const id = sessionIdOf(url);
 	const session = { id: id || newSessionId(), resumed: !!id };
 	const lastAssistant = asked.findLastIndex(message => message.role === "assistant");
-	const saved = id && (canStore || lastAssistant < 0) ? recallSession(id, Date.now(), !screen) : null;
+	const resumeImage = canStore && feature === "chat" && asksAboutLastImage(asked);
+	const recall = resumeImage || (id && (canStore || lastAssistant < 0));
+	const saved = recall ? recallSession(id, Date.now(), !screen, resumeImage) : null;
 	const cloud = saved?.cloud;
 	const previous = canStore && cloud && cloud.provider === cfg.provider && cloud.model === cfg.model && cloud.baseURL === cfg.baseURL ? cloud : undefined;
+	const from = saved?.from;
+	if (from) asked = asked.slice(-1);
 	const before = cloud && !previous ? [] : saved?.messages ?? [];
 	const messages = lastAssistant < 0 && before.length ? [...before, ...asked] : asked;
-	if (id && !previous && lastAssistant < 0) {
+	if (id && !previous && !resumeImage && lastAssistant < 0) {
 		const photos = before.flatMap(message => message.parts).filter(part => part.type === "image").length;
 		if (before.length) log.info(`追问：带上前文 ${before.length} 条，照片 ${photos} 张`);
 		else log.warn("追问：没找到这段对话的前文（已过期或没存下来），只按这一句回答");
 	}
-	const input = previous ? asked.slice(lastAssistant + 1) : messages;
-	return { session, messages, input, previous, expired: canStore && saved?.expiredCloud && lastAssistant < 0 };
+	const expired = canStore && saved?.expiredCloud && (resumeImage || lastAssistant < 0);
+	const missingImage = resumeImage && !previous;
+	const input = previous && !from ? asked.slice(lastAssistant + 1) : messages;
+	return { session, messages, input, previous, from, missingImage, expired };
 }
 
 /**
@@ -299,9 +318,10 @@ export async function run() {
 		}
 		const cfg = { ...resolveConfig(args), stage };
 		const screen = args.ScreenCloud === "1";
-		const canStore = screen && mode !== "compose" && feature !== "compose" && cfg.vision && cfg.format === "responses"
+		const screenChat = screen && mode !== "compose" && feature !== "compose";
+		const canStore = screenChat && cfg.vision && cfg.format === "responses"
 			&& cfg.body?.store !== false && !cfg.body?.conversation && !cfg.body?.previous_response_id;
-		const { session, messages, input, previous, expired } = openSession(globalThis.$request?.url, request.messages, cfg, screen, canStore);
+		const { session, messages, input, previous, from, missingImage, expired } = openSession(globalThis.$request?.url, request, cfg, screen, canStore);
 		const bytes = inputImageBytes(previous ? input : request.messages);
 		stage(bytes ? "收到图片" : "收到文字", { kind: ACTION[feature], bytes: bytes || undefined });
 		const started = Date.now();
@@ -309,14 +329,17 @@ export async function run() {
 		if (!cfg.ok) {
 			outcome = { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
 		} else if (expired && !bytes) {
-			forgetCloud(session.id);
+			forgetCloud(from || session.id);
 			stage("云端追问标识已过期");
 			outcome = failure(cfg, "本机保存的图片会话已过期，请重新发送图片。");
+		} else if (missingImage) {
+			stage("未找到可接回的图片会话");
+			outcome = failure(cfg, "当前模型没有可接回的图片会话，请重新发送图片。");
 		} else if (bytes > MAX_INPUT_IMAGE_BYTES) {
 			outcome = failure(cfg, `本次图片合计超过 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB，请压缩图片或分次发送。`);
 		} else {
 			if (canStore && (previous || bytes)) {
-				cfg.cloud = { sessionId: session.id, previous };
+				cfg.cloud = { sessionId: from || session.id, previous };
 				stage(previous ? "云端图片追问" : "请求保存图片会话");
 			} else if (screen && bytes && mode !== "compose") stage("当前配置未启用云端图片追问");
 			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, input, started);
@@ -324,9 +347,11 @@ export async function run() {
 		const ms = Date.now() - started;
 
 		if (outcome.ok) {
+			if (from) stage("已接回上次图片会话");
 			stage("保存对话");
 			const talk = cfg.vision && !screen && !bytesIn ? messages : stripImages(messages, IMAGE_GONE);
-			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }], Date.now(), outcome.cloud);
+			const selectImage = !!from || (screenChat && bytes > 0);
+			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }], Date.now(), outcome.cloud, selectImage);
 			if (!saved) stage("会话未能保存");
 			if (cfg.cloud) {
 				if (saved && outcome.cloud) stage("已保存云端追问标识");

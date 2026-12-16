@@ -93,10 +93,19 @@ function restore(part) {
  * @param {string} id 会话号
  * @param {number} [now] 现在的时间（毫秒），供测试注入
  * @param {boolean} photos 截图版不用读取主版缓存的照片
- * @returns {{messages:object[],cloud?:object,expiredCloud?:boolean}} 可用前文及同一会话的云端响应标识
+ * @param {boolean} resumeImage 明确提到上张图时，允许接回最近的图片会话
+ * @returns {{messages:object[],cloud?:object,expiredCloud?:boolean,from?:string}} 可用前文、云端响应标识和跨会话时的来源会话号
  */
-export function recallSession(id, now = Date.now(), photos = true) {
-	const entry = readSessions()[id];
+export function recallSession(id, now = Date.now(), photos = true, resumeImage = false) {
+	const sessions = readSessions();
+	const entry = sessions[id];
+	if (resumeImage && !entry?.cloud) {
+		const from = Object.keys(sessions).find(key => sessions[key]?.cloud?.latest);
+		if (!from) return { messages: [] };
+		const source = sessions[from];
+		// 前文在服务商处。新会话只接过标识，不复制旧会话的文字和照片。
+		return now - source.t < KEEP_MS ? { messages: [], from, cloud: source.cloud } : { messages: [], from, expiredCloud: true };
+	}
 	if (!Array.isArray(entry?.messages)) return { messages: [] };
 	if (!(now - entry.t < KEEP_MS)) return { messages: [], expiredCloud: !!entry.cloud };
 	const messages = photos ? entry.messages.map(message => ({ ...message, parts: message.parts.map(restore) })) : stripImages(entry.messages, IMAGE_GONE);
@@ -129,15 +138,20 @@ export function lastSavedAnswer(now = Date.now()) {
  * @param {{role:string,parts:object[]}[]} messages 到这次回答为止的全部消息
  * @param {number} [now] 现在的时间（毫秒），供测试注入
  * @param {object} [cloud] 截图版的最新响应标识，和本机会话一起过期
+ * @param {boolean} selectImage 发新图或跨会话接回图片时，更新「刚才那张图」的指向
  * @returns {boolean} 是否存成功
  */
-export function rememberConversation(id, messages, now = Date.now(), cloud) {
+export function rememberConversation(id, messages, now = Date.now(), cloud, selectImage = false) {
 	try {
 		const kept = fit(messages);
 		const previous = readSessions();
-		const others = Object.entries(previous).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
-		if (kept.length || cloud) others.push([id, { t: now, messages: kept, cloud }]);
-		const entries = others.slice(-KEEP_SESSIONS);
+		const entries = Object.entries(previous).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
+		// 只标记一个会话。最新图片无法保存或标识失效时，不回退到更早的图片。
+		if (selectImage) for (const [, entry] of entries) if (entry.cloud) delete entry.cloud.latest;
+		if (cloud && (selectImage || previous[id]?.cloud?.latest)) cloud = { ...cloud, latest: true };
+		if (kept.length || cloud) entries.push([id, { t: now, messages: kept, cloud }]);
+		// 一小时内保留最近的图片会话，普通新问题只挤掉最早的其他会话。
+		if (entries.length > KEEP_SESSIONS) entries.splice(entries[0][1].cloud?.latest ? 1 : 0, 1);
 		try {
 			save(thinPhotos(entries, KEEP_PHOTO_CHARS), previous);
 		} catch {
