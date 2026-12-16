@@ -6,7 +6,8 @@ import { build } from "esbuild";
 import { bundleOptions } from "../bundle-options.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
 import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, SIRI_HOST } from "../src/constants.mjs";
-import { fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream, visionBody } from "./helpers.mjs";
+import { composeBody, fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream, visionBody } from "./helpers.mjs";
+import { renderModule } from "../src/module.mjs";
 import { createLoon, createQuantumultX, createShadowrocket, createStash } from "./platform-env.mjs";
 
 /**
@@ -558,8 +559,168 @@ test("Shadowrocket 截图版：121 KB 截图识别区分 HTTP 200 的字节回�
 	}
 });
 
+const screenArgument = renderModule({ version: "test", date: "test", screen: true }).split("\n").find(line => line.startsWith("SiriZhiLian.request =")).split("argument=")[1];
+const cloudReply = (id, text = "已识别") => ({ id, status: "completed", output: [{ type: "message", content: [{ type: "output_text", text }] }] });
+const samplePhoto = { type: "image_url", image_url: { url: "data:image/png;base64,QUJDRA==" } };
+const query = text => ({ type: "text", text });
+
+async function screenTurn(rocket, request, session, { bytes = true, argument = screenArgument } = {}) {
+	const raw = JSON.stringify(request);
+	const body = bytes ? new TextEncoder().encode(raw) : raw;
+	const url = session ? SIRI_URL.replace("/sessions/", "/sessions/" + session + "/") : SIRI_URL;
+	const result = await run(rocket, "SiriZhiLian.request.js", { argument, body, url });
+	const frames = parseFrames(bytes ? new TextDecoder().decode(result.response.body) : result.response.body);
+	const id = session ?? frames.find(f => f.event === "session.created").data["session.created"].id;
+	return { id, text: joinDeltas(frames).json.content, last: JSON.parse(rocket.store.get("SiriZhiLian")).last };
+}
+
+test("Shadowrocket 截图版：多轮只提交新消息，续接最近一次响应，纯文字新会话和主版不保存到云端", async t => {
+	let n = 0;
+	const up = await startFakeProvider({ chat: () => {
+		const data = cloudReply("resp_cloud_" + ++n, "第" + n + "次回答");
+		if (n === 2) return { type: "text/event-stream", bytes: Buffer.from('data: ' + JSON.stringify({ type: "response.completed", response: data }) + '\n\n') };
+		return { body: data };
+	} });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test-key", OpenAIModel: "gpt-6.3-astra", WebSearch: "auto" });
+	const pic = { type: "image_url", image_url: { url: "data:image/png;base64," + Buffer.alloc(121000, 99).toString("base64") } };
+	const question = siriBody([pic, query("看屏幕")]);
+	const first = await screenTurn(rocket, question);
+	assert.equal(first.text, "第1次回答");
+	assert.ok(first.last.trace.steps.some(s => s.name === "已保存云端追问标识"));
+	const next = await screenTurn(rocket, siriBody([query("左边写了什么")]), first.id, { bytes: false });
+	assert.equal(next.text, "第2次回答");
+	assert.ok(next.last.trace.steps.some(s => s.name === "云端图片追问"));
+	const history = [...question.input, { type: "message", message: { role: "assistant", content: next.text } }];
+	await screenTurn(rocket, { input: [...history, ...siriBody([query("右边呢")]).input] }, first.id);
+	await screenTurn(rocket, siriBody([samplePhoto, query("和这张对比")]), first.id);
+	await screenTurn(rocket, siriBody([query("新问题")]));
+	await screenTurn(rocket, siriBody([samplePhoto]), undefined, { argument: "" });
+	const [a, b, c, d, e, f] = up.requests.map(req => req.body);
+	assert.deepEqual(up.requests.map(req => req.body.store), [true, true, true, true, false, false]);
+	assert.ok(a.input[0].content[0].image_url === pic.image_url.url);
+	assert.deepEqual([a, b, c, d, e, f].map(r => r.previous_response_id), [undefined, "resp_cloud_1", "resp_cloud_2", "resp_cloud_3", undefined, undefined]);
+	assert.deepEqual(b.input, [{ role: "user", content: [{ type: "input_text", text: "左边写了什么" }] }]);
+	assert.deepEqual(c.input, [{ role: "user", content: [{ type: "input_text", text: "右边呢" }] }]);
+	assert.equal(d.input.length, 1);
+	assert.equal(d.input[0].content[0].image_url, samplePhoto.image_url.url);
+	assert.ok(b.instructions && b.tools.some(tool => tool.type === "web_search"));
+	assert.ok(![...rocket.store.keys()].some(key => key.startsWith("SiriZhiLianSessionPhoto_")));
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianSessions"), /base64|test-key/);
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianStages") + rocket.store.get("SiriZhiLian"), /resp_cloud_/);
+});
+
+test("Shadowrocket 截图版：服务商拒绝续接时提示重发，只清除失效的关联，错误记录不含响应标识", async t => {
+	const up = await startFakeProvider({ chat: ({ body }) => body.previous_response_id
+		? { status: 400, body: { error: { code: "previous_response_not_found", message: "Previous response 'resp_expired' not found." } } }
+		: { body: cloudReply("resp_expired") } });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local" });
+	const first = await screenTurn(rocket, siriBody([samplePhoto]));
+	const next = await screenTurn(rocket, siriBody([query("读一下标题")]), first.id);
+	assert.match(next.text, /云端图片会话.*重新发送/);
+	assert.equal(next.last.ok, false);
+	assert.doesNotMatch(JSON.stringify(next), /resp_expired/);
+	assert.equal(up.requests.length, 2);
+	assert.equal(JSON.parse(rocket.store.get("SiriZhiLianSessions"))[first.id].cloud, undefined);
+	await screenTurn(rocket, siriBody([samplePhoto]), first.id);
+	assert.equal(up.requests[2].body.previous_response_id, undefined);
+	assert.equal(up.requests[2].body.store, true);
+});
+
+test("Shadowrocket 截图版：本机关联过期时不发送空上下文，重新发图建立新会话，拒绝保存不重传", async t => {
+	const up = await startFakeProvider({
+		chat: () => up.requests.length === 1 ? { body: cloudReply("resp_old") } : { status: 400, body: { error: { message: "store is not supported" } } },
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local" });
+	const first = await screenTurn(rocket, siriBody([samplePhoto]));
+	const sessions = JSON.parse(rocket.store.get("SiriZhiLianSessions"));
+	sessions[first.id].t -= 3600000;
+	rocket.store.set("SiriZhiLianSessions", JSON.stringify(sessions));
+	const expired = await screenTurn(rocket, siriBody([query("第二行写了什么")]), first.id);
+	assert.match(expired.text, /已过期.*重新发送图片/);
+	assert.equal(up.requests.length, 1);
+	const refused = await screenTurn(rocket, siriBody([samplePhoto]), first.id);
+	assert.match(refused.text, /拒绝保存图片会话/);
+	assert.equal(up.requests.length, 2);
+	assert.equal(up.requests[1].body.previous_response_id, undefined);
+});
+
+test("Shadowrocket 截图版：无响应 ID 或服务商关闭存储时仍可读回答，不把文字追问当作云端会话", async t => {
+	for (const result of [cloudReply(undefined), { ...cloudReply("resp_private"), store: false }]) {
+		const up = await startFakeProvider({ chat: () => ({ body: result }) });
+		t.after(() => up.close());
+		const rocket = createShadowrocket();
+		rocket.route = url => url.replace("https://api.openai.com", up.url);
+		saveSettings(rocket, { Provider: "openai", OpenAIKey: "local" });
+		const first = await screenTurn(rocket, siriBody([samplePhoto]), undefined, { bytes: false });
+		assert.match(first.text, /追问细节请重新发送图片。[\s\S]*已识别/);
+		await screenTurn(rocket, siriBody([query("再说一遍")]), first.id);
+		assert.equal(up.requests.length, 2);
+		assert.equal(up.requests[1].body.store, false);
+		assert.equal(up.requests[1].body.previous_response_id, undefined);
+		assert.equal(up.requests[1].body.input.length, 3);
+		assert.ok(!JSON.stringify(up.requests[1].body.input).includes("base64"));
+	}
+});
+
+test("Shadowrocket 截图版：视觉智能支持云端追问，写作工具、切换接口或模型、明确禁存时不沿用标识", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_camera") }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = () => up.url + "/v1/responses";
+	const settings = { Provider: "openai", OpenAIKey: "local" };
+	saveSettings(rocket, settings);
+	const camera = await screenTurn(rocket, visionBody([samplePhoto]));
+	await screenTurn(rocket, visionBody([query("第二行")]), camera.id);
+	assert.equal(up.requests[1].body.previous_response_id, "resp_camera");
+	assert.equal(up.requests[1].body.input.length, 1);
+	saveSettings(rocket, { ...settings, OpenAIModel: "another" });
+	await screenTurn(rocket, siriBody([query("换模型")]), camera.id);
+	const relay = { Provider: "relay", RelayURL: "https://a.test/v1", RelayModel: "another", RelayFormat: "responses" };
+	saveSettings(rocket, relay);
+	const a = await screenTurn(rocket, siriBody([samplePhoto]));
+	saveSettings(rocket, { ...relay, RelayURL: "https://b.test/v1" });
+	await screenTurn(rocket, siriBody([query("换接口")]), a.id);
+	await screenTurn(rocket, composeBody([samplePhoto, query("撰写")]));
+	saveSettings(rocket, { Provider: "custom:ab12cd", CustomIds: "ab12cd", Custom_ab12cd_Format: "responses", Custom_ab12cd_URL: "https://r.test/v1", Custom_ab12cd_Model: "m", Custom_ab12cd_Body: '{"store":false}' });
+	await screenTurn(rocket, siriBody([samplePhoto]));
+	assert.deepEqual(up.requests.map(r => r.body.store), [true, true, false, true, false, false, false]);
+	assert.ok(up.requests.slice(2).every(r => !r.body.previous_response_id));
+});
+
+test("Shadowrocket 截图版：识图后画图，再追问时带上工具结果，图片只传一次", async t => {
+	let turn = 0;
+	const up = await startFakeProvider({
+		chat: () => ({ body: ++turn === 2 ? { id: "resp_drawing", output: [{ type: "function_call", name: "generate_image", call_id: "call_draw", arguments: '{"prompt":"a green apple","caption":"苹果"}' }] } : cloudReply("resp_turn_" + turn) }),
+		image: () => ({ body: { data: [{ b64_json: Buffer.from(fakePng(32, 32)).toString("base64") }] } }),
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "local", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare" });
+	const first = await screenTurn(rocket, siriBody([samplePhoto]));
+	const draw = await screenTurn(rocket, siriBody([query("画一张类似的")]), first.id);
+	assert.equal(draw.last.kind, "image");
+	assert.equal(draw.last.ok, true);
+	await screenTurn(rocket, siriBody([query("原图中有什么")]), first.id);
+	const next = up.requests[3].body;
+	assert.equal(next.previous_response_id, "resp_drawing");
+	assert.equal(next.input[0].type, "function_call_output");
+	assert.equal(next.input[0].call_id, "call_draw");
+	assert.equal(next.input[1].content[0].text, "原图中有什么");
+	assert.doesNotMatch(JSON.stringify(next.input), /base64/);
+});
+
 test("Shadowrocket 截图版：18 MB 原图完整送达，超过一个字节在本机提示，绝不重复提交", async t => {
-	const up = await startFakeProvider({ chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "好的" }] }] } }) });
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_large", "好的") }) });
 	t.after(() => up.close());
 	const rocket = createShadowrocket();
 	rocket.route = url => url.replace("https://api.openai.com", up.url);
@@ -567,10 +728,12 @@ test("Shadowrocket 截图版：18 MB 原图完整送达，超过一个字节在�
 	for (const size of [18_000_000, 18_000_001]) {
 		const url = "data:image/png;base64," + Buffer.alloc(size, 1).toString("base64");
 		const body = new TextEncoder().encode(JSON.stringify(siriBody([{ type: "image_url", image_url: { url } }, { type: "text", text: "看屏幕" }])));
-		const result = await run(rocket, "SiriZhiLian.request.js", { body });
+		const result = await run(rocket, "SiriZhiLian.request.js", { body, argument: screenArgument });
 		const reply = joinDeltas(parseFrames(new TextDecoder().decode(result.response.body))).json.content;
 		if (size === 18_000_000) {
 			assert.equal(reply, "好的");
+			assert.equal(up.requests[0].body.store, true);
+			assert.ok(rocket.store.get("SiriZhiLianSessions").length < 2000);
 			assert.ok(up.requests[0].body.input[0].content[0].image_url === url);
 		} else assert.match(reply, /超过 18 MB/);
 	}

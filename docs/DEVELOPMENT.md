@@ -100,9 +100,13 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ### 截图版
 
-`SiriZhiLian-Screen.sgmodule` 仅为对话请求增加 `binary-body-mode=1`。同一条规则也处理视觉智能和写作工具。参考 [Surge 请求脚本的二进制正文接口](https://manual.nssurge.com/scripting/http-request.html#binary-body-mode)。Shadowrocket 是否按字节交付正文以「读取请求字节」阶段为准。
+`SiriZhiLian-Screen.sgmodule` 的对话规则设置 `binary-body-mode=1` 和固定脚本参数 `ScreenCloud="1"`。同一条规则也处理视觉智能和写作工具。参考 [Surge 请求脚本的二进制正文接口](https://manual.nssurge.com/scripting/http-request.html#binary-body-mode)。Shadowrocket 是否按字节交付正文以「读取请求字节」阶段为准。
 
-`src/screen.mjs` 分离超过 64 KiB 的 Base64 字段，保留字节视图，解码其余 JSON。`src/llm.mjs` 先序列化文字和参数，按图片出现顺序将原始 Base64 写入最终的 UTF-8 请求体，保留 JSON 中已转义的斜杠。`src/main.mjs` 仅保存文字前文，并按 UTF-8 字节返回事件流。字符串输入仍使用主版流程。
+`src/screen.mjs` 分离超过 64 KiB 的 Base64 字段，保留字节视图，解码其余 JSON。`src/llm.mjs` 先序列化文字和参数，按图片出现顺序将原始 Base64 写入最终的 UTF-8 请求体，保留 JSON 中已转义的斜杠。`src/main.mjs` 按 UTF-8 字节返回事件流。`ScreenCloud` 标识截图版，即使代理工具按字符串交付某轮消息，仍能在同一个会话内追问。
+
+截图版的 Siri 对话、视觉智能在首张图片进入 Responses 时设置 `store: true`。`src/session.mjs` 在 `SiriZhiLianSessions` 对应会话中保存文字和 `cloud`，不保存输入图片。`cloud` 记录服务商、接口地址、模型和上游响应 ID。下一轮 `previous_response_id` 指向最近成功的响应，`input` 仅包含新增消息和需要交还的 `function_call_output`。普通 JSON 和流式 `response.completed` 都从完整响应对象读取 ID。上游 ID 不写入阶段日志、最近请求或 Siri 回复。
+
+同一会话的首轮、连续追问、服务商拒绝存储和 18 MB 边界可用 `node --test --test-name-pattern="截图版" test/platform-runtime.test.mjs` 验证。
 
 模型请求体为字节时，`callModel` 同时启用 `$httpClient` 的 `binary-mode`。`responseText` 从 `body` 或 `bodyBytes` 读取正文，按 UTF-8 解码字节，再交给 JSON 或事件流解析器。阶段日志记录正文类型、HTTP 状态码和可用的字节数。
 

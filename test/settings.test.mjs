@@ -4,11 +4,26 @@ import { setInput, surge } from "./surge-global.mjs";
 import { run as account } from "../src/account.mjs";
 import { run as request } from "../src/main.mjs";
 import { runPanel } from "../src/panel.mjs";
+import { recallSession, rememberConversation } from "../src/session.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "../src/settings.mjs";
 import { argString, joinDeltas, parseFrames, reply, siriBody, startUpstream } from "./helpers.mjs";
 
 const KEY = "SiriZhiLianSettings";
 const saveRaw = value => surge.store.set(KEY, typeof value === "string" ? value : JSON.stringify(value));
+
+test("更换面板密钥或恢复设置只断开云端关联，文字回看保留，调整超时不影响追问", () => {
+	surge.reset();
+	const messages = [{ role: "user", parts: [{ type: "text", text: "看一下" }] }];
+	const link = { id: "resp_photo" };
+	for (const update of [() => saveSettings({ set: { OpenAIKey: "new" } }), () => clearSettings()]) {
+		rememberConversation("photo", messages, Date.now(), link);
+		saveSettings({ set: { Timeout: "90" } });
+		assert.deepEqual(recallSession("photo").cloud, link);
+		update();
+		assert.equal(recallSession("photo").cloud, undefined);
+		assert.deepEqual(recallSession("photo").messages, messages);
+	}
+});
 
 test("readSettings：没存过是空对象；存过的原样读出；不是对象、数组、乱码都当没有；非文字的值被丢掉", () => {
 	surge.reset();

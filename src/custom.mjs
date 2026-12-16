@@ -39,7 +39,7 @@ export const FORMATS = [
 		label: "OpenAI Responses",
 		urlPlaceholder: "https://api.openai.com/v1",
 		modelTitle: "模型",
-		note: "请求发到 /responses，适合只提供这个接口的服务。\n地址写到 /v1 为止，只写域名会自动补上 /v1。\n不会让服务商保存对话（store 固定为 false）。",
+		note: "请求发到 /responses，适合只提供这个接口的服务。\n地址写到 /v1 为止，只写域名会自动补上 /v1。\n截图版使用云端图片追问，其他对话默认不要求服务商保存。",
 	},
 	{
 		id: "anthropic",

@@ -27,17 +27,19 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 
 在「模型」页选择支持识图的对话模型。智联 2.1 起，Siri 对话和视觉智能每次请求可发送合计 **18 MB** 的图片，按原文件字节数计算。已安装 2.x 的用户请在小火箭更新「Siri 智联」模块和脚本，订阅地址和设置不变。
 
-### 发送当前屏幕时断开
+### 截图版与云端图片追问
 
 在小火箭中停用其他 Siri 模块，单独添加 [Siri 智联 · 截图版](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian-Screen.sgmodule)。它与智联 2.x 共用面板设置。选择发送当前屏幕前，先确认画面可以发给已配置的模型服务商。
 
-截图版按字节读取 Siri 请求，保留每次 18 MB 的图片输入额度和单张 18 MB 的绘图输出额度。图片只用于本次提问，后续保留文字前文。追问图片细节时请重新发送图片，或切回主版。
+**2.3.0 起，截图版通过 Responses 保存图片会话。** 更新截图版模块和脚本，重新连接，在「模型 → 对话模型」选择支持识图和存储的 Responses 接口。首次发送图片后，在同一次 Siri 对话里直接问「第二行写的是什么」。手机随新问题发送上一轮响应标识，无需再次上传原图。每次新增图片合计最多 18 MB，绘图输出仍为每张 18 MB。
+
+「概览 → 阶段日志」中，首轮应有「已保存云端追问标识」，下一轮应有「云端图片追问」。纯文字新会话和写作工具保持原有行为。
 
 在「概览 → 阶段日志」展开新记录。「读取请求字节」表示已按字节读到整份请求，「收到图片」显示原图合计大小。「收到模型响应字节」显示模型返回的字节数和 HTTP 状态码。若连「解析请求」都没有，说明没有可用的脚本进度，无法从面板判断断开原因。[截图版说明](docs/USAGE.md#截图版)
 
 ## 排查 Siri 调用时断开
 
-更新模块和脚本后，重新打开「反馈与申诉」。在「设置 → 关于」确认面板版本，新请求下方的「脚本 2.2.3」表示实际处理该次对话的版本。
+更新模块和脚本后，重新打开「反馈与申诉」。在「设置 → 关于」确认面板版本，新请求下方的「脚本 2.3.0」表示实际处理该次对话的版本。
 
 - Siri 没显示回答时，在「概览 → 最近请求」点「回看最近保存的回答」。按显示的时间确认是哪次回答。仅查看本机一小时内保存的最后一条，不会再次调用模型。
 - 小火箭断开后，重连并在「最近请求」下方的「阶段日志」点「刷新」。展开对应时间的记录，查看中断前保存到了哪一步。「回复已打包」表示脚本已准备好响应，无法确认 Siri 是否显示。[查看阶段说明](docs/USAGE.md#阶段日志)。
@@ -101,7 +103,8 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 ## 已知限制
 
 - 模型和中转需支持 [Responses 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。搜索可能单独计费。Siri 卡片中的链接样式由 iOS 决定，面板提供可点开的来源。
-- 输入图片按原格式转发，支持的格式取决于模型和中转。大图可能超出[追问缓存](docs/USAGE.md#追问)，需要看原图时请重新发送。
+- 截图版的图片和同一会话中的上下文会保存在模型服务商处。[OpenAI 默认保留响应至少 30 天](https://developers.openai.com/api/docs/guides/your-data)，[追问时历史输入参与计费](https://developers.openai.com/api/docs/guides/conversation-state)。本机关联在一小时无新回答后失效。希望只用本地追问缓存时，请使用主版。
+- 输入图片按原格式转发，支持的格式取决于模型和中转。主版大图可能超出[追问缓存](docs/USAGE.md#追问)，需要看原图时请重新发送。
 - 绘图输出支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。
 - OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
-import { KEEP_CHARS, KEEP_MESSAGES, KEEP_MS, KEEP_PHOTO_CHARS, KEEP_SESSIONS, lastSavedAnswer, recallConversation, rememberConversation } from "../src/session.mjs";
+import { KEEP_CHARS, KEEP_MESSAGES, KEEP_MS, KEEP_PHOTO_CHARS, KEEP_SESSIONS, lastSavedAnswer, recallSession, rememberConversation } from "../src/session.mjs";
 import { IMAGE_GONE } from "../src/siri.mjs";
 
+const recallConversation = (id, now) => recallSession(id, now).messages;
 const say = (role, text) => ({ role, parts: [{ type: "text", text }] });
 const TALK = [say("user", "你好"), say("assistant", "你好，我是你的模型")];
 const stored = () => JSON.parse(surge.store.get("SiriZhiLianSessions"));

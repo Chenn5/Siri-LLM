@@ -11,7 +11,7 @@ import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
 import { encodeScreenReply, parseScreenRequest } from "./screen.mjs";
-import { recallConversation, rememberConversation } from "./session.mjs";
+import { forgetCloud, recallSession, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { startStages } from "./stages.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
@@ -163,9 +163,9 @@ async function see(cfg, messages, started) {
 	try {
 		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, webSearch: "off", timeout: secondsLeft(started, cfg.timeout) });
 		const text = reply.text.trim();
-		return text ? { ok: true, kind: "text", text } : failure(cfg, "模型没有返回内容。");
+		return text ? { ok: true, kind: "text", text, cloud: cloudLink(cfg, reply) } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
-		return failure(cfg, reasonOf(error), imageHint(error));
+		return modelFailure(cfg, error);
 	}
 }
 
@@ -185,7 +185,7 @@ async function converse(cfg, messages, started) {
 	try {
 		reply = await askModel(cfg, input, cfg.image?.ok ? [imageTool(cfg.image)] : undefined, left);
 	} catch (error) {
-		const result = failure(cfg, reasonOf(error), imageHint(error));
+		const result = modelFailure(cfg, error);
 		if (cfg.webSearch !== "off") result.search = error instanceof SearchError ? "failed" : "unknown";
 		return result;
 	}
@@ -194,28 +194,59 @@ async function converse(cfg, messages, started) {
 	if (call && cfg.image?.ok) {
 		const result = await drawImage(cfg, messages, call, reply.text, left);
 		if (result.ok && reply.sources && !result.text.includes(reply.sources[0].url)) result.text = lines(result.text, sourceLine(reply.sources));
-		return { ...result, ...web, warning: reply.warning };
+		return { ...result, ...web, warning: reply.warning, cloud: result.ok ? cloudLink(cfg, reply, call) : undefined };
 	}
 	const text = reply.text.trim();
-	return text ? { ok: true, kind: "text", text, warning: reply.warning, ...web } : { ...fail(reply.warning || "模型没有返回内容。"), ...web };
+	return text ? { ok: true, kind: "text", text, warning: reply.warning, ...web, cloud: cloudLink(cfg, reply) } : { ...fail(reply.warning || "模型没有返回内容。"), ...web };
 }
 
-/**
- * 这条请求属于哪段会话、前文是什么。追问发往 /v1/sessions/<会话号>/responses，请求里只有新的一句话，
- * 前文要从自己存的对话里取回来，接在新的话前面；第一次提问就新开一个会话号。
- * @param {string|undefined} url `$request.url`
- * @param {object[]} asked 请求里的内部消息
- * @returns {{session:{id:string,resumed:boolean},messages:object[]}} 会话，以及要发给模型的完整消息
- */
-function openSession(url, asked) {
+/** 云端只关联当前服务商、接口和模型。绘图成功后，下一轮需先交还工具结果。 */
+function cloudLink(cfg, reply, drawn) {
+	if (!cfg.cloud || !reply.responseId || reply.toolCalls.some(call => !call.callId)) return;
+	const { provider, baseURL, model } = cfg;
+	const link = { provider, baseURL, model, id: reply.responseId };
+	if (reply.toolCalls.length) {
+		link.outputs = reply.toolCalls.map(call => ({
+			type: "function_call_output",
+			call_id: call.callId,
+			output: call === drawn ? "图片已生成并交给 Siri。" : "此工具未执行。",
+		}));
+	}
+	return link;
+}
+
+/** 服务商可能在错误中回显响应标识。断开已失效的关联，以便重新发图。 */
+function modelFailure(cfg, error) {
+	const reason = reasonOf(error);
+	const previous = cfg.cloud?.previous;
+	if (previous && (error.status === 404 || reason.includes(previous.id) || /previous[_ ]response|response.*(?:not found|expired)/i.test(reason))) {
+		forgetCloud(cfg.cloud.sessionId);
+		cfg.stage("云端图片会话不可用");
+		return failure(cfg, "服务商无法继续这次云端图片会话，请重新发送图片。");
+	}
+	if (cfg.cloud && /\bstore\b|data retention/i.test(reason) && [400, 403, 422].includes(error.status)) {
+		return failure(cfg, "服务商拒绝保存图片会话。请使用支持 Responses 存储的接口，或切回主版。");
+	}
+	return failure(cfg, reason, imageHint(error));
+}
+
+/** 本机保留文字用于回看。云端追问只发送这一轮新增的消息。 */
+function openSession(url, asked, cfg, screen, canStore) {
 	const id = sessionIdOf(url);
-	if (!id) return { session: { id: newSessionId(), resumed: false }, messages: asked };
-	// 请求里已经带着之前的回答，说明发来的就是完整的对话，不用再接
-	const before = asked.some(message => message.role === "assistant") ? [] : recallConversation(id);
-	const photos = before.flatMap(message => message.parts).filter(part => part.type === "image").length;
-	if (before.length) log.info(`追问：带上前文 ${before.length} 条，照片 ${photos} 张`);
-	else log.warn("追问：没找到这段对话的前文（已过期或没存下来），只按这一句回答");
-	return { session: { id, resumed: true }, messages: [...before, ...asked] };
+	const session = { id: id || newSessionId(), resumed: !!id };
+	const lastAssistant = asked.findLastIndex(message => message.role === "assistant");
+	const saved = id && (canStore || lastAssistant < 0) ? recallSession(id, Date.now(), !screen) : null;
+	const cloud = saved?.cloud;
+	const previous = canStore && cloud && cloud.provider === cfg.provider && cloud.model === cfg.model && cloud.baseURL === cfg.baseURL ? cloud : undefined;
+	const before = cloud && !previous ? [] : saved?.messages ?? [];
+	const messages = lastAssistant < 0 && before.length ? [...before, ...asked] : asked;
+	if (id && !previous && lastAssistant < 0) {
+		const photos = before.flatMap(message => message.parts).filter(part => part.type === "image").length;
+		if (before.length) log.info(`追问：带上前文 ${before.length} 条，照片 ${photos} 张`);
+		else log.warn("追问：没找到这段对话的前文（已过期或没存下来），只按这一句回答");
+	}
+	const input = previous ? asked.slice(lastAssistant + 1) : messages;
+	return { session, messages, input, previous, expired: canStore && saved?.expiredCloud && lastAssistant < 0 };
 }
 
 /**
@@ -225,9 +256,9 @@ function openSession(url, asked) {
  */
 function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session }) {
 	if (mode === "compose") return buildComposeBody({ text: outcome.text, refinements: outcome.refinements ?? BLANK_REFINEMENTS, contentKey, continueUrl, session });
-	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
-	const summary = deriveSummary(messages);
 	const text = lines(outcome.warning, outcome.text);
+	if (feature === "vision") return buildSiriBody({ text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
+	const summary = deriveSummary(messages);
 	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: text, summary, continueUrl, session }) : buildSiriBody({ text, continueUrl, summary, session });
 }
 
@@ -266,27 +297,44 @@ export async function run() {
 			recordPass(feature);
 			return finish({});
 		}
-		const bytes = inputImageBytes(request.messages);
-		stage(bytes ? "收到图片" : "收到文字", { kind: ACTION[feature], bytes: bytes || undefined });
-		const { session, messages } = openSession(globalThis.$request?.url, request.messages);
 		const cfg = { ...resolveConfig(args), stage };
+		const screen = args.ScreenCloud === "1";
+		const canStore = screen && mode !== "compose" && feature !== "compose" && cfg.vision && cfg.format === "responses"
+			&& cfg.body?.store !== false && !cfg.body?.conversation && !cfg.body?.previous_response_id;
+		const { session, messages, input, previous, expired } = openSession(globalThis.$request?.url, request.messages, cfg, screen, canStore);
+		const bytes = inputImageBytes(previous ? input : request.messages);
+		stage(bytes ? "收到图片" : "收到文字", { kind: ACTION[feature], bytes: bytes || undefined });
 		const started = Date.now();
 		let outcome;
 		if (!cfg.ok) {
 			outcome = { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
+		} else if (expired && !bytes) {
+			forgetCloud(session.id);
+			stage("云端追问标识已过期");
+			outcome = failure(cfg, "本机保存的图片会话已过期，请重新发送图片。");
 		} else if (bytes > MAX_INPUT_IMAGE_BYTES) {
 			outcome = failure(cfg, `本次图片合计超过 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB，请压缩图片或分次发送。`);
 		} else {
-			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started);
+			if (canStore && (previous || bytes)) {
+				cfg.cloud = { sessionId: session.id, previous };
+				stage(previous ? "云端图片追问" : "请求保存图片会话");
+			} else if (screen && bytes && mode !== "compose") stage("当前配置未启用云端图片追问");
+			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, input, started);
 		}
 		const ms = Date.now() - started;
 
 		if (outcome.ok) {
 			stage("保存对话");
-			// 截图版只保存文字，避免在模型返回后再拷贝整张截图。
-			const talk = cfg.vision && !bytesIn ? messages : stripImages(messages, IMAGE_GONE);
-			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }]);
+			const talk = cfg.vision && !screen && !bytesIn ? messages : stripImages(messages, IMAGE_GONE);
+			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }], Date.now(), outcome.cloud);
 			if (!saved) stage("会话未能保存");
+			if (cfg.cloud) {
+				if (saved && outcome.cloud) stage("已保存云端追问标识");
+				else {
+					stage("云端图片追问不可用");
+					outcome.warning = lines(outcome.warning, "本次未能保留云端图片会话，追问细节请重新发送图片。");
+				}
+			}
 		}
 
 		const continueUrl = cfg.site || FALLBACK_SITE;

@@ -50,13 +50,15 @@ test("主版不为 Siri 声明固定的 26 MB 请求体，对照版只换名称�
 	assert.equal(comparison, files.Surge.replace("#!name = Siri 智联", "#!name = Siri 智联 · 4 MiB 对照").replace("max-size=-1,", "max-size=4194304,"));
 });
 
-test("截图版的二进制读取只改对话请求，取图、账号和面板使用相同脚本及设置", () => {
+test("截图版只在对话规则启用云端图片追问和二进制读取，取图、账号和面板使用相同脚本及设置", () => {
 	const screen = renderModule({ ...options, displayName: "Siri 智联 · 截图版", screen: true });
 	const [request, ...others] = section(screen, "[Script]");
 	const [normal, ...standard] = section(files.Surge, "[Script]");
 	assert.ok(screen.includes("#!name = Siri 智联 · 截图版"));
 	assert.ok(request.includes("binary-body-mode=1"));
-	assert.equal(request.replace("binary-body-mode=1, ", ""), normal);
+	assert.ok(request.includes('argument=ScreenCloud="1"&'));
+	assert.ok(!files.Surge.includes("ScreenCloud"));
+	assert.equal(request.replace("binary-body-mode=1, ", "").replace('ScreenCloud="1"&', ""), normal);
 	assert.deepEqual(others, standard);
 });
 

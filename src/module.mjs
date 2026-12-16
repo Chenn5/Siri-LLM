@@ -48,11 +48,12 @@ export function renderModule({ version, date, scriptBase = "", requestLimit = -1
 		const maxSize = name === "request" ? requestLimit : body;
 		const asBytes = binary || (screen && name === "request");
 		const options = ["type=http-request", `pattern=${pattern}`, ...(body ? ["requires-body=1", `max-size=${maxSize}`] : []), ...(asBytes ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview", `script-path=${at(name)}`];
-		return `${MODULE_ID}.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
+		const edition = screen && name === "request" ? 'ScreenCloud="1"&' : "";
+		return `${MODULE_ID}.${name} = ${options.join(", ")}, argument=${edition}${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
 	});
 	return [
 		`#!name = ${displayName}`,
-		screen ? "#!desc = 按字节读取 Siri 请求，减少分享当前屏幕时的内存占用。追问保留文字，图片需要重发。与智联主版共用面板设置，只启用一个版本。"
+		screen ? "#!desc = 截图版通过 Responses 在服务商处保存图片会话，方便追问。历史输入可能计费。每次图片合计最多 18 MB。与智联主版共用面板设置，只启用一个版本。"
 			: `#!desc = ${WHAT}\\n${MODELS}\\n密钥和模型名可以在模块参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。\\n状态看 Surge 的面板。`,
 		`#!author = ${AUTHOR}`,
 		"#!category = AI",

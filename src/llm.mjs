@@ -234,8 +234,13 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 		return finish(endpoint(cfg.baseURL, "/messages"), body);
 	}
 	if (cfg.format === "responses") {
-		// store: false —— 不让服务商替你保存这次对话
-		const body = { model: cfg.model, stream: false, store: false, instructions: system, input: messages.map(m => ({ role: m.role, content: m.parts.map(part => responsesPart(m.role, part)) })) };
+		const body = { model: cfg.model, stream: false, store: !!cfg.cloud, instructions: system, input: messages.map(m => ({ role: m.role, content: m.parts.map(part => responsesPart(m.role, part)) })) };
+		const previous = cfg.cloud?.previous;
+		if (previous) {
+			body.previous_response_id = previous.id;
+			// 画图由本机执行，下一轮需先交还工具结果，才能接着问原图。
+			if (previous.outputs) body.input.unshift(...previous.outputs);
+		}
 		if (maxTokens) body.max_output_tokens = maxTokens;
 		if (tools?.length) body.tools = tools.map(t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
 		return { url: endpoint(cfg.baseURL, "/responses"), headers, body: encodeBody(responsesBody(body, cfg.body, webSearch)) };
@@ -312,8 +317,8 @@ function toolArguments(raw) {
 /**
  * 从 OpenAI Responses 的返回里取出回答和工具调用。output 是一串条目：
  * message（里面的 output_text 是回答）、function_call（工具调用）、reasoning（思考，不要）。
- * @param {{output:object[],output_text?:string}} json 解析后的响应
- * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
+ * @param {{id?:string,store?:boolean,status?:string,output:object[],output_text?:string}} json 解析后的响应
+ * @returns {{text:string,responseId?:string,toolCalls:{name:string,arguments:object,callId?:string}[]}} 回答文本、响应标识与工具调用
  */
 function extractResponses(json) {
 	const parts = json.output
@@ -326,8 +331,9 @@ function extractResponses(json) {
 		.join("");
 	return {
 		...web,
+		...(typeof json.id === "string" && json.id && json.store !== false && (!json.status || json.status === "completed") && { responseId: json.id }),
 		text: text || refusal || (typeof json.output_text === "string" ? json.output_text : ""),
-		toolCalls: json.output.filter(item => item.type === "function_call").map(item => ({ name: item.name, arguments: toolArguments(item.arguments) })),
+		toolCalls: json.output.filter(item => item.type === "function_call").map(item => ({ name: item.name, arguments: toolArguments(item.arguments), ...(item.call_id && { callId: item.call_id }) })),
 	};
 }
 

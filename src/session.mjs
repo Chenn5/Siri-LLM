@@ -2,7 +2,7 @@ import { randomHex } from "./bytes.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { log } from "./log.mjs";
-import { IMAGE_GONE } from "./siri.mjs";
+import { IMAGE_GONE, stripImages } from "./siri.mjs";
 
 /** 追问的请求里只有新的一句话，前文要自己记：回答之后把对话存下来，追问时按会话号取回 */
 const KEY = MODULE_ID + "Sessions";
@@ -92,12 +92,24 @@ function restore(part) {
  * 取回一段对话的前文。
  * @param {string} id 会话号
  * @param {number} [now] 现在的时间（毫秒），供测试注入
- * @returns {{role:string,parts:object[]}[]} 前文；没存过或已过期时是空数组
+ * @param {boolean} photos 截图版不用读取主版缓存的照片
+ * @returns {{messages:object[],cloud?:object,expiredCloud?:boolean}} 可用前文及同一会话的云端响应标识
  */
-export function recallConversation(id, now = Date.now()) {
+export function recallSession(id, now = Date.now(), photos = true) {
 	const entry = readSessions()[id];
-	if (!Array.isArray(entry?.messages) || !(now - entry.t < KEEP_MS)) return [];
-	return entry.messages.map(message => ({ ...message, parts: message.parts.map(restore) }));
+	if (!Array.isArray(entry?.messages)) return { messages: [] };
+	if (!(now - entry.t < KEEP_MS)) return { messages: [], expiredCloud: !!entry.cloud };
+	const messages = photos ? entry.messages.map(message => ({ ...message, parts: message.parts.map(restore) })) : stripImages(entry.messages, IMAGE_GONE);
+	return { messages, cloud: entry.cloud };
+}
+
+/** 响应失效时断开当前关联，面板更换凭证时断开所有关联。保留文字与过期时间。 */
+export function forgetCloud(id) {
+	const sessions = readSessions();
+	const entries = id ? [sessions[id]] : Object.values(sessions);
+	if (!entries.some(entry => entry?.cloud)) return;
+	for (const entry of entries) if (entry?.cloud) delete entry.cloud;
+	Storage.setItem(KEY, sessions);
 }
 
 /** 仅在面板主动回看时读取最近一段会话的末条回答，无需恢复照片。 */
@@ -116,14 +128,15 @@ export function lastSavedAnswer(now = Date.now()) {
  * @param {string} id 会话号
  * @param {{role:string,parts:object[]}[]} messages 到这次回答为止的全部消息
  * @param {number} [now] 现在的时间（毫秒），供测试注入
+ * @param {object} [cloud] 截图版的最新响应标识，和本机会话一起过期
  * @returns {boolean} 是否存成功
  */
-export function rememberConversation(id, messages, now = Date.now()) {
+export function rememberConversation(id, messages, now = Date.now(), cloud) {
 	try {
 		const kept = fit(messages);
 		const previous = readSessions();
 		const others = Object.entries(previous).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
-		if (kept.length) others.push([id, { t: now, messages: kept }]);
+		if (kept.length || cloud) others.push([id, { t: now, messages: kept, cloud }]);
 		const entries = others.slice(-KEEP_SESSIONS);
 		try {
 			save(thinPhotos(entries, KEEP_PHOTO_CHARS), previous);

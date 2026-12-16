@@ -169,14 +169,14 @@ test("parseResponse（OpenAI Responses）：取 message 里的 output_text；rea
 		message({ type: "output_text", text: "你好，", annotations: [] }, { type: "output_text", text: "世界" }),
 		{ type: "function_call", call_id: "call_1", name: "generate_image", arguments: '{"prompt":"a cat","caption":"一只猫"}' },
 	]);
-	assert.deepEqual(parseResponse(200, body), { text: "你好，世界", toolCalls: [{ name: "generate_image", arguments: { prompt: "a cat", caption: "一只猫" } }] });
+	assert.deepEqual(parseResponse(200, body), { responseId: "resp_1", text: "你好，世界", toolCalls: [{ name: "generate_image", callId: "call_1", arguments: { prompt: "a cat", caption: "一只猫" } }] });
 });
 
 test("parseResponse（OpenAI Responses）：content 是字符串、拒绝回答、只有 output_text 字段、没写完的（incomplete）都能处理", () => {
 	assert.equal(parseResponse(200, responsesBody([{ type: "message", content: "直接是字符串" }])).text, "直接是字符串");
 	assert.equal(parseResponse(200, responsesBody([message({ type: "refusal", refusal: "这个我不能回答" })])).text, "这个我不能回答");
 	assert.equal(parseResponse(200, JSON.stringify({ output: [], output_text: "兜底的" })).text, "兜底的");
-	assert.deepEqual(parseResponse(200, responsesBody([])), { text: "", toolCalls: [] });
+	assert.deepEqual(parseResponse(200, responsesBody([])), { responseId: "resp_1", text: "", toolCalls: [] });
 	const partial = JSON.stringify({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [message({ type: "output_text", text: "写到一半" })] });
 	assert.equal(parseResponse(200, partial).text, "写到一半");
 	assert.deepEqual(parseResponse(200, responsesBody([{ type: "function_call", name: "f", arguments: "不是 JSON" }])).toolCalls, [{ name: "f", arguments: {} }]);
@@ -196,7 +196,7 @@ test("parseResponse（OpenAI Responses 的流式）：个别服务忽略 stream:
 		{ type: "response.completed", response: { id: "r", output: [message({ type: "output_text", text: "你好" })] } },
 	];
 	const sse = `${events.map(item => `event: ${item.type}\ndata: ${JSON.stringify(item)}`).join("\n\n")}\n\n`;
-	assert.deepEqual(parseResponse(200, sse), { text: "你好", toolCalls: [] });
+	assert.deepEqual(parseResponse(200, sse), { responseId: "r", text: "你好", toolCalls: [] });
 	const failed = `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", response: { error: { message: "额度用完了" } } })}\n\n`;
 	assert.throws(() => parseResponse(200, failed), /上游报错：.*额度用完了/);
 });
@@ -252,7 +252,7 @@ test("callModel（OpenAI Responses）：真的发到 /responses，带上额外�
 	t.after(() => up.close());
 	surge.reset();
 	const cfg = custom({ Format: "responses", URL: `${up.url}/v1`, Headers: "X-Title: Siri", Body: '{"reasoning": {"effort": "low"}}', UserAgent: "UA/9" });
-	assert.deepEqual(await callModel(cfg, [text("你好")]), { text: "来自 Responses", toolCalls: [] });
+	assert.deepEqual(await callModel(cfg, [text("你好")]), { responseId: "resp_1", text: "来自 Responses", toolCalls: [] });
 	const [request] = up.requests;
 	assert.equal(request.url, "/v1/responses");
 	assert.equal(request.headers.authorization, "Bearer k1");

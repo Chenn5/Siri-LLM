@@ -2,6 +2,7 @@ import { parseArgument } from "./config.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { parseCustomName, parseIds } from "./custom.mjs";
 import { Storage } from "./deps.mjs";
+import { forgetCloud } from "./session.mjs";
 
 /**
  * 设置面板里保存的设置。键名和模块参数同名，值都是文字。
@@ -38,6 +39,7 @@ export function saveSettings({ set = {}, remove = [] } = {}) {
 	if (Object.keys(next).length > 0) {
 		if (Storage.setItem(KEY, next) === false) throw new Error("设置未能写入本机存储。");
 	} else Storage.removeItem(KEY);
+	if ([...Object.keys(set), ...remove].some(key => /(?:Key|Headers)$/.test(key))) forgetCloud();
 	return next;
 }
 
@@ -63,4 +65,5 @@ export function clearSettings({ keepCustom = false } = {}) {
 	const kept = keepCustom ? Object.entries(readSettings()).filter(([name]) => name === "CustomIds" || parseCustomName(name)) : [];
 	if (kept.length > 0) Storage.setItem(KEY, Object.fromEntries(kept));
 	else Storage.removeItem(KEY);
+	forgetCloud();
 }
