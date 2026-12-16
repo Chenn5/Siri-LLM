@@ -25,15 +25,15 @@ export function bytesToBase64(bytes) {
 	const total = bytes.length;
 	// 每 3000 字节攒一段再拼接，避免一个字符一个字符地拼超长字符串
 	for (let start = 0; start < total; start += 3000) {
-		let piece = "";
+		const piece = [];
 		const end = Math.min(start + 3000, total);
 		for (let i = start; i < end; i += 3) {
 			const a = bytes[i];
 			const b = i + 1 < total ? bytes[i + 1] : 0;
 			const c = i + 2 < total ? bytes[i + 2] : 0;
-			piece += ALPHABET[a >> 2] + ALPHABET[((a & 3) << 4) | (b >> 4)] + (i + 1 < total ? ALPHABET[((b & 15) << 2) | (c >> 6)] : "=") + (i + 2 < total ? ALPHABET[c & 63] : "=");
+			piece.push(ALPHABET[a >> 2] + ALPHABET[((a & 3) << 4) | (b >> 4)] + (i + 1 < total ? ALPHABET[((b & 15) << 2) | (c >> 6)] : "=") + (i + 2 < total ? ALPHABET[c & 63] : "="));
 		}
-		parts.push(piece);
+		parts.push(piece.join(""));
 	}
 	return parts.join("");
 }

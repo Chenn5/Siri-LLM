@@ -86,7 +86,7 @@ test("resolveConfig：默认 Grok，密钥必填，模型名留空用默认值",
 test("resolveConfig：每家官方服务商的接口、格式、默认模型、是否识图", () => {
 	const table = {
 		claude: ["anthropic", "https://api.anthropic.com/v1", "claude-sonnet-5-5", true],
-		openai: ["openai", "https://api.openai.com/v1", "gpt-6-luna", true],
+		openai: ["responses", "https://api.openai.com/v1", "gpt-6-luna", true],
 		gemini: ["openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", true],
 		deepseek: ["openai", "https://api.deepseek.com/v1", "deepseek-flash", true],
 	};
@@ -107,7 +107,7 @@ test("resolveConfig：预设里固定带的请求参数（Grok 降推理强度�
 	const pick = (provider, key, model) => resolveConfig({ Provider: provider, [key]: "k", ...(model && { [key.replace("Key", "Model")]: model }) }).body;
 	assert.deepEqual(pick("deepseek", "DeepSeekKey"), { thinking: { type: "disabled" } });
 	assert.deepEqual(pick("deepseek", "DeepSeekKey", "deepseek-v4-pro"), { thinking: { type: "disabled" } });
-	assert.deepEqual(pick("openai", "OpenAIKey"), { reasoning_effort: "none" });
+	assert.deepEqual(pick("openai", "OpenAIKey"), { reasoning: { effort: "none" } });
 	assert.equal(pick("openai", "OpenAIKey", "gpt-6.2-sol"), undefined, "gpt-6.2-sol 拒收 none");
 	const low = { reasoning_effort: "low" };
 	assert.deepEqual([pick("grok", "GrokKey"), pick("grok", "GrokKey", "grok-4.3"), pick("grok", "GrokKey", "grok-4.5")], [low, low, low]);
@@ -278,4 +278,14 @@ test("视觉智能提示词：不填用内置的，填了用填的；和对话�
 	assert.deepEqual([custom.visionPrompt, custom.system, custom.composePrompt], ["你是识图专家", defaultSystemPrompt(false), DEFAULT_COMPOSE_PROMPT]);
 	const other = resolveConfig({ GrokKey: "k", SystemPrompt: "S", ComposePrompt: "C" });
 	assert.equal(other.visionPrompt, DEFAULT_VISION_PROMPT);
+});
+
+test("绘图设置：中转默认不加参数，指定时带格式与质量，Google 原生和 Grok 不受影响", () => {
+	const relay = { ImageProvider: "relay", RelayURL: "https://relay.example/v1", ImageModel: "image-1" };
+	assert.deepEqual(resolveImageConfig(relay).extra, {});
+	const options = { ImageFormat: "jpeg", ImageQuality: "medium", ImageSize: "auto", ImageCompression: "85" };
+	assert.deepEqual(resolveImageConfig({ ...relay, ...options }).extra, { output_format: "jpeg", output_compression: 85, quality: "medium" });
+	assert.deepEqual(resolveImageConfig({ ...relay, ...options, RelayURL: "https://generativelanguage.googleapis.com/v1beta/openai" }).extra, {});
+	assert.deepEqual(resolveImageConfig({ ...options, ImageProvider: "grok", GrokKey: "test" }).extra, {});
+	assert.equal(resolveConfig({ ...relay, Provider: "relay", RelayModel: "gpt-6.3-astra", RelayFormat: "responses" }).format, "responses");
 });

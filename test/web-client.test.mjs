@@ -546,7 +546,7 @@ test("绘图：没选服务商时只有一行；选了才出现模型、测试�
 	);
 
 	panel.choose(panel.select("绘图", "服务商"), "relay");
-	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型"]);
+	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "输出格式", "生成质量", "尺寸（宽×高）"]);
 	assert.match(panel.section("绘图").querySelector(".foot").textContent, /和对话用的是同一把密钥/);
 	assert.equal(panel.hasButton("画一张试试"), true);
 
@@ -579,7 +579,7 @@ test("测试绘图：交出草稿和描述，显示图片（data 地址）、格
 	assert.equal(up.requests[0].body.model, "img-draft", "画图用的是还没保存的草稿");
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · img-draft · 640×480 · 2 KB$/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · 中转 · img-draft · PNG · 640×480 · 2 KB$/);
 	assert.equal(result.querySelector("img").attrs.src, `data:image/png;base64,${bytesToBase64(png)}`);
 
 	panel.type(panel.area("绘图"), "boom");
@@ -964,4 +964,31 @@ test("等数据回来之前先显示「正在载入」，不是一片空白", as
 	runClient(client, { token: "abc123", document, fetch: () => new Promise(() => {}) });
 	assert.equal(document.containers.app.querySelector("h1").textContent, "正在载入");
 	assert.match(document.containers.app.textContent, /稍等一下/);
+});
+
+test("内置 ChatGPT 可切换对话接口，绘图草稿与保存值使用同一套参数", async t => {
+	const up = await startFakeProvider({ image: () => ({ body: { data: [{ b64_json: bytesToBase64(fakePng(64, 32)) }] } }) });
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { Provider: "openai", OpenAIKey: "test", ImageProvider: "openai", OpenAIModel: "gpt-6.3-astra" } });
+	surge.route = url => url.replace("https://api.openai.com", up.url);
+	t.after(() => { surge.route = url => url; });
+	assert.equal(panel.value("对话模型", "对话接口"), "Responses");
+	panel.choose(panel.select("对话模型", "对话接口"), "openai");
+	assert.equal(panel.value("对话模型", "对话接口"), "Chat Completions");
+	panel.choose(panel.select("对话模型", "对话接口"), "responses");
+	assert.match(panel.section("绘图").textContent, /18 MB/);
+	panel.choose(panel.select("绘图", "输出格式"), "png");
+	assert.ok(!panel.labels("绘图").includes("压缩参数"));
+	panel.choose(panel.select("绘图", "输出格式"), "webp");
+	panel.choose(panel.select("绘图", "生成质量"), "high");
+	panel.type(panel.input("绘图", "尺寸（宽×高）"), "1024 × 1536");
+	panel.type(panel.input("绘图", "压缩参数"), "0");
+	panel.type(panel.area("绘图"), "sky");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	assert.deepEqual(up.requests[0].body, { model: "gpt-image-2.6-flare", prompt: "sky", output_format: "webp", quality: "high", size: "1024x1536", output_compression: 0 });
+	assert.match(panel.section("绘图").textContent, /PNG · 64×32/);
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { ImageFormat: "webp", ImageQuality: "high", ImageSize: "1024x1536", ImageCompression: "0" });
 });

@@ -10,7 +10,7 @@ export { normalizeRelayURL };
 const PROMPT_BASE = ["你是 iPhone 上 Siri 背后的智能助手。用户用什么语言提问就用什么语言回答，直接给出结果，不要寒暄和自我介绍。", "回答排版简洁，不要使用 emoji。", "写作类请求（小说、文章、文案等）直接写出完整内容，不要先反问需求。"];
 const PROMPT_TRIGGER = "用户是对 Siri 说「问千问」「让千问……」「帮我问千问……」这类话来唤起你的。这只是唤起方式，请忽略这些说法，直接回答问题本身，不要说你没法向千问提问。";
 const PROMPT_TIME = "回答日期、星期、时间、节日、农历之类的问题时，以系统提示最后给出的「当前时间」为准，那是用户手机上的时间。";
-const PROMPT_DRAW ="用户要求画图、生成图片、换一张图时，调用 generate_image 工具。";
+const PROMPT_DRAW = "用户要求画图、生成图片、换一张图时，调用 generate_image 工具。";
 const PROMPT_NO_DRAW = "你不能直接画图。用户要求画图时，如实说明，并给一段可以交给绘图工具的提示词。";
 const PROMPT_VIDEO = "用户要求生成视频时，说明目前无法生成视频，并给一段可以交给视频工具的提示词。";
 const PROMPT_IMAGE_NOTICE = "如果用户消息里出现「[图片：…]」这样的占位说明，说明你看不到图片，请如实告诉用户，不要编造图片内容。";
@@ -153,7 +153,44 @@ function resolveCustomImage(args, id) {
  * @param {Record<string, string>} args 参数
  * @returns {ReturnType<typeof resolveImage>} 和 resolveConfig(args).image 一样：null 表示没开画图
  */
-export const resolveImageConfig = args => resolveImage(args);
+export function resolveImageConfig(args) {
+	const image = resolveImage(args);
+	if (!image?.ok || image.provider === "grok" || isGeminiURL(image.baseURL)) return image;
+
+	const options = {};
+	for (const [field, rule] of Object.entries(IMAGE_OPTIONS)) {
+		const { value, error } = rule(args[field] ?? "");
+		if (error) return { ok: false, label: image.label, error };
+		options[field] = value;
+	}
+	const extra = image.extra;
+	if (options.ImageFormat !== "default") extra.output_format = options.ImageFormat;
+	if (options.ImageQuality !== "auto") extra.quality = options.ImageQuality;
+	if (options.ImageSize !== "auto") extra.size = options.ImageSize;
+	if (options.ImageCompression && ["jpeg", "webp"].includes(extra.output_format)) extra.output_compression = Number(options.ImageCompression);
+	return image;
+}
+
+/** 模块和面板共用的绘图参数规则。具体支持的像素范围由绘图模型决定。 */
+export const IMAGE_OPTIONS = {
+	ImageFormat(raw) {
+		const value = raw.trim().toLowerCase() || "default";
+		return ["default", "jpeg", "png", "webp"].includes(value) ? { value } : { error: "绘图格式只能选默认、JPEG、PNG 或 WebP。" };
+	},
+	ImageQuality(raw) {
+		const value = raw.trim().toLowerCase() || "auto";
+		return ["auto", "low", "medium", "high"].includes(value) ? { value } : { error: "绘图质量只能选自动、低、中、高。" };
+	},
+	ImageSize(raw) {
+		const value = raw.trim().toLowerCase().replace(/\s*[x\u00d7]\s*/, "x") || "auto";
+		return value === "auto" || /^[1-9]\d*x[1-9]\d*$/.test(value) ? { value } : { error: "图片尺寸请填 auto 或宽x高，例如 1536x1024。" };
+	},
+	ImageCompression(raw) {
+		const value = raw.trim();
+		if (!value) return { value };
+		return /^\d{1,3}$/.test(value) && Number(value) <= 100 ? { value: String(Number(value)) } : { error: "压缩参数应为 0 到 100 之间的整数。" };
+	},
+};
 
 /**
  * 内置服务商的地址、格式、模型和密钥。
@@ -166,17 +203,20 @@ function resolveBuiltin(name, text) {
 	const model = text(`${preset.arg}Model`) || preset.model;
 	const key = text(`${preset.arg}Key`).replace(/^Bearer\s+/i, "");
 	const failed = error => ({ ok: false, error, provider: name, label: preset.label, model });
-	const body = preset.body?.(model) ?? {};
-
 	let baseURL = preset.baseURL;
 	let format = preset.format;
+	if (name === "openai") {
+		format = text("OpenAIFormat").toLowerCase() || preset.format;
+		if (!["openai", "responses"].includes(format)) return failed("ChatGPT 对话接口请选择 Responses 或 Chat Completions。");
+	}
 	if (name === "relay") {
 		baseURL = normalizeRelayURL(text("RelayURL"));
 		if (!baseURL) return failed("中转地址（RelayURL）没填，或不是以 http:// 或 https:// 开头。");
 		const raw = text("RelayFormat").toLowerCase() || "openai";
-		if (!["openai", "anthropic", "claude"].includes(raw)) return failed(`RelayFormat 只能填 openai 或 anthropic，现在是「${raw}」。`);
-		format = raw === "openai" ? "openai" : "anthropic";
+		if (!["openai", "responses", "anthropic", "claude"].includes(raw)) return failed(`RelayFormat 只能填 openai、responses 或 anthropic，现在是「${raw}」。`);
+		format = raw === "claude" ? "anthropic" : raw;
 	}
+	const body = preset.body?.(model, format) ?? {};
 	if (!model) return failed(`${preset.label} 的模型名称（${preset.arg}Model）没填。`);
 	// 自己部署的中转可能不需要密钥，只有官方服务商必须填
 	if (!key && name !== "relay") return failed(`${preset.label} 的密钥（${preset.arg}Key）没填。`);
@@ -212,7 +252,7 @@ export function resolveConfig(args) {
 	const base = customId ? resolveCustom(args, customId) : resolveBuiltin(name, text);
 	if (!base.ok) return base;
 
-	const image = resolveImage(args);
+	const image = resolveImageConfig(args);
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {
 		...base,

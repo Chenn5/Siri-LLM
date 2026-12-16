@@ -37,7 +37,7 @@ test("buildRequest（OpenAI 格式）：地址、请求头、没有图片时用�
 
 test("buildRequest（OpenAI 格式）：有图片时用 content 数组；max tokens 的字段名因服务商而异", () => {
 	const grok = resolveConfig({ GrokKey: "k", MaxTokens: "300" });
-	const gpt = resolveConfig({ Provider: "openai", OpenAIKey: "k", MaxTokens: "300" });
+	const gpt = resolveConfig({ Provider: "openai", OpenAIFormat: "openai", OpenAIKey: "k", MaxTokens: "300" });
 	const deepseek = resolveConfig({ Provider: "deepseek", DeepSeekKey: "k", MaxTokens: "300" });
 	const messages = [{ role: "user", parts: [image, { type: "text", text: "这是什么" }] }];
 	const bodyOf = cfg => JSON.parse(buildRequest(cfg, "s", messages).body);
@@ -373,4 +373,9 @@ test("callModel：上游回 503 会自动重发一次（这里真等 1 秒），
 	assert.equal((await callModel(cfg, [text("ping")])).text, "重试成功");
 	assert.ok(Date.now() - started >= 900, "默认真的会等");
 	assert.equal(seen.length, 2);
+});
+
+test("中转强制流式返回工具调用时明确提示", () => {
+	const event = { choices: [{ delta: { tool_calls: [{ function: { name: "generate_image" } }] } }] };
+	assert.throws(() => parseResponse(200, "data: " + JSON.stringify(event) + "\n\n"), /流式工具调用/);
 });

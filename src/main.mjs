@@ -1,6 +1,6 @@
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
-import { resolveConfig } from "./config.mjs";
+import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
@@ -70,15 +70,20 @@ function readRequest(raw, headers) {
  * @param {object[]} input 内部消息
  * @param {object[]|undefined} tools 可以让模型调用的工具
  * @param {() => number} left 还剩多少秒
- * @returns {Promise<{text:string,toolCalls:object[]}>} 模型的回答
+ * @returns {Promise<{text:string,toolCalls:object[],warning?:string}>} 模型的回答
  */
 async function askModel(cfg, input, tools, left) {
 	try {
 		return await callModel(cfg, input, { tools, timeout: left() });
 	} catch (error) {
-		if (!tools || !toolsRejected(error) || left() < MIN_SECONDS) throw error;
-		log.warn("模型或中转不支持工具调用，改用普通对话（这样不能画图）");
-		return callModel(cfg, input, { timeout: left() });
+		if (!tools || !toolsRejected(error)) throw error;
+		const hint = cfg.format === "openai" ? "请切换到 Responses 或支持工具调用的对话模型。" : "请检查对话服务商是否支持工具调用。";
+		const warning = "对话接口拒绝了绘图工具，本次未调用绘图模型。" + hint;
+		log.warn(warning);
+		if (left() < MIN_SECONDS) throw new Error(warning);
+		const system = cfg.system === defaultSystemPrompt(true) ? defaultSystemPrompt(false) : cfg.system;
+		const reply = await callModel(cfg, input, { system, timeout: left() });
+		return { ...reply, warning };
 	}
 }
 
@@ -98,8 +103,8 @@ async function drawImage(cfg, messages, call, replyText, left) {
 	if (!prompt) return fail("模型没有给出画图的描述。");
 	if (left() < MIN_SECONDS) return fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
 	try {
-		const bytes = await generateImage(cfg.image, prompt, { timeout: left(), policy: cfg.policy });
-		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes), prompt } };
+		const { bytes, b64 } = await generateImage(cfg.image, prompt, { timeout: left(), policy: cfg.policy });
+		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes, b64), prompt } };
 	} catch (error) {
 		return fail(reasonOf(error));
 	}
@@ -162,7 +167,7 @@ async function converse(cfg, messages, started) {
 	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
 	if (call) return drawImage(cfg, messages, call, reply.text, left);
 	const text = reply.text.trim();
-	return text ? { ok: true, kind: "text", text } : fail("模型没有返回内容。");
+	return text ? { ok: true, kind: "text", text, warning: reply.warning } : fail(reply.warning || "模型没有返回内容。");
 }
 
 /**
@@ -192,7 +197,7 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
 	if (mode === "compose") return buildComposeBody({ text: outcome.text, refinements: outcome.refinements ?? BLANK_REFINEMENTS, contentKey, continueUrl, session });
 	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
 	const summary = deriveSummary(messages);
-	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: outcome.text, continueUrl, summary, session });
+	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: lines(outcome.warning, outcome.text), continueUrl, summary, session });
 }
 
 /**
@@ -228,7 +233,7 @@ export async function run() {
 		const started = Date.now();
 		const outcome = cfg.ok ? await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
 		const ms = Date.now() - started;
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error });
+		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning });
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {

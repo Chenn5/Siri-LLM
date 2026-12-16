@@ -126,7 +126,7 @@ test("自定义服务商（Responses）：服务商说不支持工具时，去�
 	t.after(() => up.close());
 	surge.reset();
 	const { json } = await trigger({ args: customArgs(up, { Format: "responses" }, { ImageProvider: `custom:${ID}`, ImageModel: "img" }) });
-	assert.equal(json.content, "不带工具的回答");
+	assert.match(json.content, /拒绝了绘图工具.*\n不带工具的回答$/);
 	assert.equal(calls, 2);
 });
 

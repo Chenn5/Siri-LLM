@@ -7,10 +7,10 @@ import { bundleOptions } from "../bundle-options.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
 import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, SIRI_HOST } from "../src/constants.mjs";
 import { fakePng, joinDeltas, parseFrames, reply, siriBody, startFakeProvider, startUpstream } from "./helpers.mjs";
-import { createLoon, createQuantumultX, createStash } from "./platform-env.mjs";
+import { createLoon, createQuantumultX, createShadowrocket, createStash } from "./platform-env.mjs";
 
 /**
- * 在 Quantumult X、Loon、Stash 的模拟环境里跑最终打包出来的脚本（和 bundle.test.mjs 一样用发布的文件，不用源码）。
+ * 在 Shadowrocket、Quantumult X、Loon、Stash 的模拟环境里跑最终打包出来的脚本（和 bundle.test.mjs 一样用发布的文件，不用源码）。
  * 模拟环境只有各自工具的全局变量；只验证脚本和各工具文档里写的接口对得上，不等于真机验证。
  */
 const { outputFiles } = await build({ ...bundleOptions, write: false, logLevel: "silent" });
@@ -302,4 +302,34 @@ test("画图成功后图片放得进 Loon / Stash 的存储（超过 5 张时旧
 		if (name === "Loon") assert.equal(keys.length, 5, "Loon 上旧的真删掉了");
 		else assert.equal(keys.length, 7, "Stash 上旧的被写成空串");
 	}
+});
+
+test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能由取图脚本完整读回", async t => {
+	const png = fakePng(4096, 2048, 18_000_000 - 33);
+	png[png.length - 1] = 77;
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [{ type: "function_call", name: "generate_image", arguments: JSON.stringify({ prompt: "ink landscape", caption: "水墨山水" }) }] } }),
+		image: () => ({ body: { data: [{ b64_json: Buffer.from(png).toString("base64") }] } }),
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, {
+		Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare",
+		ImageFormat: "png", ImageQuality: "high", ImageSize: "1536x1024", ImageCompression: "75", MaxTokens: "600",
+	});
+	const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画张水墨山水" }])) });
+	const frames = parseFrames(out.response.body);
+	assert.equal(joinDeltas(frames).json.content, "水墨山水");
+	const [chat, draw] = up.requests;
+	assert.equal(chat.url, "/v1/responses");
+	assert.deepEqual([chat.body.model, chat.body.store, chat.body.tools[0].name, chat.body.max_output_tokens], ["gpt-6.3-astra", false, "generate_image", 600]);
+	assert.equal(chat.body.reasoning_effort, undefined);
+	assert.equal(draw.url, "/v1/images/generations");
+	assert.deepEqual(draw.body, { model: "gpt-image-2.6-flare", prompt: "ink landscape", output_format: "png", quality: "high", size: "1536x1024" });
+	assert.equal(JSON.parse(rocket.store.get("SiriLLM")).images[0].n, 8);
+	const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
+	const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+	assert.equal(served.response.headers["Content-Type"], "image/png");
+	assert.ok(Buffer.from(served.response.body).equals(Buffer.from(png)));
 });

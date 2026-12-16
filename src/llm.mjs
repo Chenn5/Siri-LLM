@@ -334,7 +334,13 @@ function parseReplyBody(body, status, contentType) {
 			.flatMap(block => block.split(/\r?\n/).filter(line => line.startsWith("data:")))
 			.map(line => line.slice(5).trim())
 			.filter(data => data && data !== "[DONE]")
-			.map(data => extractReply(JSON.parse(data)).text)
+			.map(data => {
+				const part = JSON.parse(data);
+				if (part.choices?.[0]?.delta?.tool_calls?.length || part.item?.type === "function_call" || part.content_block?.type === "tool_use") {
+					throw new UpstreamError("中转返回了流式工具调用，无法读取绘图参数。请让中转按 stream=false 返回完整结果。");
+				}
+				return extractReply(part).text;
+			})
 			.join("");
 		return { text, toolCalls: [] };
 	}

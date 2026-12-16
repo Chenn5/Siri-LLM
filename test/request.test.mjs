@@ -120,12 +120,12 @@ test("看图：deepseek-flash 和 Gemini 收到图片，deepseek-v4-pro 收到�
 	assert.deepEqual(up.requests[2].body.messages[1].content[0], image);
 });
 
-test("GPT：默认的 gpt-6-luna 带 reasoning_effort none 和画图工具；换成 gpt-6.2-sol 就不带 none", async t => {
+test("GPT Chat Completions：默认的 gpt-6-luna 带 reasoning_effort none 和画图工具；换成 gpt-6.2-sol 就不带 none", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("ok")));
 	t.after(() => up.close());
 	surge.reset();
 	surge.route = url => url.replace("https://api.openai.com", up.url);
-	const args = { Provider: "openai", OpenAIKey: "sk-o", ImageProvider: "openai" };
+	const args = { Provider: "openai", OpenAIFormat: "openai", OpenAIKey: "sk-o", ImageProvider: "openai" };
 
 	await trigger({ args });
 	assert.deepEqual([up.requests[0].body.model, up.requests[0].body.reasoning_effort, up.requests[0].body.tools?.length], ["gpt-6-luna", "none", 1]);
@@ -490,7 +490,8 @@ test("画图：模型或中转不支持工具时，去掉工具重试一次，�
 	t.after(() => up.close());
 	surge.reset();
 	const { json } = await trigger({ args: drawArgs(up) });
-	assert.equal(json.content, "我只能聊天");
+	assert.match(json.content, /拒绝了绘图工具.*Responses.*\n我只能聊天$/);
+	assert.match(state().last.warning, /未调用绘图模型/);
 	assert.equal(up.requests.length, 2);
 	assert.ok("tools" in up.requests[0].body);
 	assert.ok(!("tools" in up.requests[1].body));
@@ -518,7 +519,7 @@ test("画图失败：图片太大放不进 Surge 的本地存储", async t => {
 	t.after(() => up.close());
 	surge.reset();
 	const { json } = await trigger({ args: drawArgs(up) });
-	assert.match(json.content, /^画图失败\n绘图：中转 · img-1\n原因：图片太大（9\.1 MB）/);
+	assert.match(json.content, /^画图失败\n绘图：中转 · img-1\n原因：图片太大（18\.1 MB）/);
 	assert.deepEqual(
 		[...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_")),
 		[],

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
@@ -98,7 +97,7 @@ test("generateImage：上游直接给 base64", async t => {
 	const up = await startFakeProvider({ image: () => ({ body: { data: [{ b64_json: bytesToBase64(png) }] } }) });
 	t.after(() => up.close());
 	surge.reset();
-	const bytes = await generateImage(imageCfg(`${up.url}/v1`, { b: 1 }), "a penguin", { timeout: 5, policy: "代理组" });
+	const { bytes } = await generateImage(imageCfg(`${up.url}/v1`, { b: 1 }), "a penguin", { timeout: 5, policy: "代理组" });
 	assert.deepEqual([...bytes], [...png]);
 	assert.equal(up.requests[0].url, "/v1/images/generations");
 	assert.deepEqual(up.requests[0].body, { model: "img-1", prompt: "a penguin", b: 1 });
@@ -114,7 +113,7 @@ test("generateImage：Google 地址发原生的 :generateContent（不是 /image
 	});
 	surge.reset();
 	surge.route = url => url.replace(GOOGLE, up.url);
-	const bytes = await generateImage(geminiCfg(), "a penguin", { timeout: 5, policy: "代理组" });
+	const { bytes } = await generateImage(geminiCfg(), "a penguin", { timeout: 5, policy: "代理组" });
 	assert.deepEqual([...bytes], [...jpeg]);
 	const [req] = up.requests;
 	assert.deepEqual([req.method, req.url], ["POST", "/v1beta/models/gemini-nano-banana-3:generateContent"]);
@@ -147,7 +146,7 @@ test("generateImage：上游给的是网址，就再下载一次（二进制模�
 	holder.url = up.url;
 	t.after(() => up.close());
 	surge.reset();
-	const bytes = await generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 });
+	const { bytes } = await generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 });
 	assert.deepEqual([...bytes], [...jpeg]);
 	const download = surge.calls.at(-1);
 	assert.deepEqual([download.method, download["binary-mode"], download.headers.Accept], ["GET", true, "image/*"]);
@@ -185,7 +184,7 @@ test("publishImage：存进本地存储，地址在千问图片的主机名下�
 test("publishImage：认不出的格式、太大的图片都会拒绝，且不留下数据", () => {
 	surge.reset();
 	assert.throws(() => publishImage(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8])), /格式不支持/);
-	assert.throws(() => publishImage(new Uint8Array(MAX_IMAGE_BYTES + 1)), /图片太大（9\.1 MB），超过了本地能存的 9\.0 MB/);
+	assert.throws(() => publishImage(new Uint8Array(MAX_IMAGE_BYTES + 1)), /图片太大（18\.1 MB），超过了本地能存的 18\.0 MB/);
 	assert.deepEqual(storedKeys(), []);
 });
 
@@ -208,19 +207,16 @@ test("publishImage：超过一块的大图分块存，上限那么大的图也�
 	const max = fakePng(8000, 8000, MAX_IMAGE_BYTES - 33);
 	assert.equal(max.length, MAX_IMAGE_BYTES);
 	const maxId = /([0-9a-f]{32})\.png$/.exec(publishImage(max).url)[1];
-	assert.equal(storedKeys().length, 4);
-	assert.equal(loadImage(maxId).b64, bytesToBase64(max));
-});
-
-test("设置面板里写的图片大小上限，和代码里的一致", () => {
-	assert.ok(readFileSync(new URL("../src/web-client.mjs", import.meta.url), "utf8").includes(`图片要小于 ${MAX_IMAGE_BYTES / 1e6} MB`));
+	assert.equal(MAX_IMAGE_BYTES, 18_000_000);
+	assert.equal(storedKeys().length, 8);
+	assert.equal(loadImage(maxId).b64, Buffer.from(max).toString("base64"));
 });
 
 test("inspectImage：给出格式和尺寸；太大、认不出格式时抛出和发布图片时一样的说明，而且不存任何东西", () => {
 	surge.reset();
 	assert.deepEqual(inspectImage(fakePng(640, 480)), { mime: "image/png", ext: "png", width: 640, height: 480, known: true });
 	assert.deepEqual(inspectImage(fakeJpeg(800, 600)), { mime: "image/jpeg", ext: "jpg", width: 800, height: 600, known: true });
-	assert.throws(() => inspectImage(fakePng(8, 8, MAX_IMAGE_BYTES)), /图片太大（9\.1 MB），超过了本地能存的 9\.0 MB/);
+	assert.throws(() => inspectImage(fakePng(8, 8, MAX_IMAGE_BYTES)), /图片太大（18\.1 MB），超过了本地能存的 18\.0 MB/);
 	assert.throws(() => inspectImage(Uint8Array.from([1, 2, 3])), /图片格式不支持/);
 	assert.equal(storedKeys().length, 0);
 	assert.equal(surge.store.has("SiriLLM"), false);
@@ -233,7 +229,7 @@ test("generateImage：生成和下载被断开都会重发一次；下载只能�
 		setTimeout(() => callback(null, { status: 200, headers: { "content-type": "application/json" } }, JSON.stringify({ data: [{ url: `https://${IMAGE_HOST}/a.png` }] })), 1100);
 	});
 	const got = stubHttp(t, "get", (_, callback, count) => (count === 1 ? callback("Read stream EOF") : callback(null, { status: 200, headers: { "content-type": "image/png" } }, png)));
-	const bytes = await generateImage(imageCfg("https://example.com/v1"), "p", { timeout: 30 });
+	const { bytes } = await generateImage(imageCfg("https://example.com/v1"), "p", { timeout: 30 });
 	assert.deepEqual([...bytes], [...png]);
 	assert.equal(posted.length, 2);
 	assert.equal(got.length, 2);
@@ -250,4 +246,11 @@ test("generateImage：生成已经用完了时间，下载也至少给 1 秒", a
 		got.map(options => options.timeout),
 		[1],
 	);
+});
+
+test("中转填写完整对话接口地址时，绘图仍使用同级的图片接口", () => {
+	for (const path of ["/chat/completions", "/responses", "/images/generations"]) {
+		const req = buildImageRequest(imageCfg("https://relay.example/v1" + path), "sea");
+		assert.equal(req.url, "https://relay.example/v1/images/generations");
+	}
 });

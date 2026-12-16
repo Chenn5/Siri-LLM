@@ -8,10 +8,10 @@ const IMAGE_PREFIX = "SiriLLMImage_";
 /** 每块 b64 的字符数（4 的倍数）。Surge 单个存储值最大 4MB，留足余量 */
 export const CHUNK_CHARS = 3_000_000;
 /** 一张图最多拆几块 */
-export const MAX_CHUNKS = 4;
+export const MAX_CHUNKS = 8;
 /** 本地最多留几张图、所有图加起来最多几块 */
 const KEEP_IMAGES = 5;
-const KEEP_CHUNKS = 6;
+const KEEP_CHUNKS = 12;
 /** 请求记录最多留几条（设置面板的「最近请求」用） */
 export const KEEP_HISTORY = 20;
 
@@ -42,7 +42,7 @@ const pushHistory = (history, entry) => [entry, ...(Array.isArray(history) ? his
 
 /**
  * 记录一次请求的结果，并累加成功 / 失败次数。
- * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string}} result 本次结果
+ * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string,warning?:string}} result 本次结果
  */
 export function recordRequest(result) {
 	const state = readState();

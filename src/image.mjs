@@ -2,14 +2,14 @@ import { secondsLeft } from "./budget.mjs";
 import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
+import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL } from "./urls.mjs";
 
 /** 图片原文件的大小上限：最多 MAX_CHUNKS 块，每块 CHUNK_CHARS 个 base64 字符（3 字节变 4 个字符） */
 export const MAX_IMAGE_BYTES = (MAX_CHUNKS * CHUNK_CHARS * 3) / 4;
 
-/** 字节数 → 一位小数的 MB（向上取，免得「9.0 MB 超过了 9.0 MB」） */
+/** 向上取到一位小数，超限时始终能看出差别。 */
 const megabytes = size => (Math.ceil(size / 1e5) / 10).toFixed(1);
 
 /** 让对话模型决定「要不要画图、画什么」的工具。模型调用它，脚本再去请求画图接口 */
@@ -44,7 +44,7 @@ export function buildImageRequest(image, prompt) {
 		};
 	}
 	return {
-		url: endpoint(image.baseURL, "/images/generations"),
+		url: endpoint(apiRoot(image.baseURL), "/images/generations"),
 		headers: mergeHeaders({ ...headers, ...(image.key && { Authorization: `Bearer ${image.key}` }) }, image.headers),
 		body: JSON.stringify({ model: image.model, prompt, ...image.extra }),
 	};
@@ -127,7 +127,7 @@ async function downloadImage(url, { timeout, policy }) {
  * @param {object} image resolveConfig 里的 image 配置（ok 为 true 的那种）
  * @param {string} prompt 画图用的描述
  * @param {{timeout:number,policy?:string}} options 生成加下载一共能用多少秒，和请求用的策略
- * @returns {Promise<Uint8Array>} 图片字节
+ * @returns {Promise<{bytes:Uint8Array,b64?:string}>} 图片字节和可直接存储的原始 Base64
  * @throws {UpstreamError} 请求失败、返回里没有图片时
  */
 export async function generateImage(image, prompt, { timeout, policy }) {
@@ -144,7 +144,9 @@ export async function generateImage(image, prompt, { timeout, policy }) {
 	const left = Math.max(1, secondsLeft(started, timeout));
 	const bytes = result.b64 ? base64ToBytes(result.b64) : await downloadImage(result.url, { timeout: left, policy });
 	if (bytes.length === 0) throw new UpstreamError("上游返回的图片是空的。");
-	return bytes;
+	// OpenAI 已经给出了标准 Base64，大图直接复用，避免在手机上重新编码整张图片。
+	const b64 = result.b64 && result.b64.length === Math.ceil(bytes.length / 3) * 4 && !/[\s_-]/.test(result.b64) ? result.b64 : undefined;
+	return { bytes, b64 };
 }
 
 /**
@@ -164,12 +166,13 @@ export function inspectImage(bytes) {
  * 把图片存进 Surge 本地存储，并给出让 Siri 来取的地址。
  * 这个地址在千问图片所在的主机名下，会被模块里的图片脚本拦下并直接返回存好的图片，不会真的访问外网。
  * @param {Uint8Array} bytes 图片字节
+ * @param {string} [b64] 上游直接返回的 Base64
  * @returns {{url:string,width:number,height:number}} 本地图片地址和图片尺寸
  * @throws {UpstreamError} 图片太大或格式不支持时
  */
-export function publishImage(bytes) {
+export function publishImage(bytes, b64) {
 	const info = inspectImage(bytes);
 	const id = randomHex(32);
-	saveImage({ id, mime: info.mime, b64: bytesToBase64(bytes) });
+	saveImage({ id, mime: info.mime, b64: b64 ?? bytesToBase64(bytes) });
 	return { url: `https://${IMAGE_HOST}${IMAGE_PATH}${id}.${info.ext}`, width: info.width, height: info.height };
 }

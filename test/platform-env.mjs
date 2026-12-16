@@ -120,3 +120,14 @@ export const createStash = () =>
 			return true;
 		},
 	}));
+
+/** Shadowrocket 通过 $rocket 识别，共享各脚本的字符串存储。 */
+export const createShadowrocket = () =>
+	derive({ $rocket: {} }, store => ({
+		read: key => store.get(key),
+		write: (value, key) => {
+			if (typeof value !== "string" || value.length > 4_000_000) return false;
+			store.set(key, value);
+			return true;
+		},
+	}));

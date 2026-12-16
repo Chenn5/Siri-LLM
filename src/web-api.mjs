@@ -7,7 +7,7 @@ import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfi
 import { USER_AGENT } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseIds, parseProviderId } from "./custom.mjs";
 import { describeFeatures } from "./features.mjs";
-import { generateImage, inspectImage } from "./image.mjs";
+import { MAX_IMAGE_BYTES, generateImage, inspectImage } from "./image.mjs";
 import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
@@ -98,6 +98,7 @@ export function buildView() {
 	// 别名和大小写规范成面板里下拉选项的写法
 	values.Provider = resolveProviderName(args.Provider || DEFAULT_PROVIDER) ?? values.Provider;
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
+	values.OpenAIFormat = values.OpenAIFormat.toLowerCase() || "responses";
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
 	// 开关统一成 1 / 0（没填、填空都是打开）
@@ -136,7 +137,7 @@ export function buildView() {
 		saved: Object.keys(readSettings()),
 		providers: describeProviders(),
 		builtin: { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT },
-		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM },
+		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM, imageMB: MAX_IMAGE_BYTES / 1e6 },
 		defaults: { userAgent: USER_AGENT },
 		formats: FORMATS,
 		customFields: CUSTOM_FIELDS,
@@ -254,10 +255,10 @@ async function draw({ values, prompt }) {
 	const started = Date.now();
 	const base = { label: image.label, model: image.model };
 	try {
-		const bytes = await generateImage(image, text, { timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
+		const { bytes, b64 } = await generateImage(image, text, { timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
 		// 和 Siri 里画图走同样的检查，面板上能看到的才是真正能用的
 		const info = inspectImage(bytes);
-		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, size: bytes.length, b64: bytesToBase64(bytes) };
+		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, size: bytes.length, b64: b64 ?? bytesToBase64(bytes) };
 	} catch (error) {
 		return { ok: false, ...base, ms: Date.now() - started, error: failureText(error) };
 	}

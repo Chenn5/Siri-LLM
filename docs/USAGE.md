@@ -1,6 +1,6 @@
 # 使用说明
 
-Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图（原本转给千问）改成用你自己的大模型。**不需要服务器**。
+Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图（原本转给千问）改成用你自己的大模型。**不需要服务器**。
 
 支持 Grok、Claude、GPT、Gemini、DeepSeek，以及任何 OpenAI 兼容或 Claude 格式的中转；还可以在设置面板里添加任意多份[自定义服务商](#自定义服务商)（OpenAI 兼容、OpenAI Responses、Claude 格式、Azure OpenAI，常用服务有模板，不用自己查地址）。密钥和模型名可以在模块参数里填，也可以在手机浏览器里打开的[设置面板](#设置面板)里改和测试；状态看 Surge 面板。脚本基于 [util](https://github.com/NSNanoCat/util)（`fetch` / `done` / `Storage` / `Console` / `time`）。
 
@@ -24,7 +24,9 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 
 ## 安装
 
-先确认：Surge 已开启 MITM 并信任证书，Siri 的流量走 Surge。
+使用 Shadowrocket 时，按[首页说明](../README.md)添加模块并打开面板。替换同类模块时，先停用旧版。
+
+使用 Surge 时，确认已开启 MITM 并信任证书，Siri 的流量走 Surge。
 
 在 Surge 里安装模块（链接见[首页](../README.md#安装)），脚本会自动下载。脚本默认一天更新一次，想马上用新版，在 Surge 里手动更新模块。
 
@@ -59,7 +61,12 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 | `OpenAIKey`、`OpenAIModel` | GPT 的密钥和模型名 |
 | `GeminiKey`、`GeminiModel` | Gemini 的密钥和模型名 |
 | `DeepSeekKey`、`DeepSeekModel` | DeepSeek 的密钥和模型名 |
-| `RelayURL`、`RelayKey`、`RelayModel`、`RelayFormat` | 普通中转：地址、密钥、模型名、格式（`openai` 或 `anthropic`） |
+| `RelayURL`、`RelayKey`、`RelayModel`、`RelayFormat` | 普通中转的地址、密钥、模型名和格式（`openai`、`responses` 或 `anthropic`） |
+| `OpenAIFormat` | 内置 ChatGPT 对话接口，默认 `responses`，选 `openai` 使用 Chat Completions |
+| `ImageFormat` | `default`、`jpeg`、`png` 或 `webp` |
+| `ImageQuality` | `auto`、`low`、`medium` 或 `high` |
+| `ImageSize` | `auto` 或宽×高，例如 `1536x1024` |
+| `ImageCompression` | JPEG 和 WebP 的 `output_compression`，范围 0 到 100，留空使用服务商默认值 |
 | `ImageProvider`、`ImageModel` | 用哪一家画图（`grok` / `openai` / `gemini` / `relay`，留空表示不画图）和模型名 |
 | `SystemPrompt` | 系统提示词，留空用内置的 |
 | `ComposePrompt` | 创作（写作工具里的「撰写」）的提示词，留空用内置的 |
@@ -73,7 +80,7 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 
 - **密钥必须是开发者平台的 API 密钥。** Claude、ChatGPT 的网页版订阅登录不能用。
 - 模型名默认值只是参考，请改成你的账号能用的名称。
-- 三家内置预设会在对话请求里固定带一个参数：Grok 的 `grok-4.3` 到 `grok-4.7` 带 `reasoning_effort: "low"`（默认强度要等十几秒甚至更久）；DeepSeek 带 `thinking: {"type": "disabled"}`（默认开思考，而带工具的请求要回传全部历史思考内容，否则报 400；关掉和原来的 `deepseek-chat` 一样）；GPT 用默认的 `gpt-6-luna` 时带 `reasoning_effort: "none"`（Chat Completions 里 GPT-6 系列只有这样才能带工具）。想自己控制参数，用自定义服务商的「额外请求体参数」。
+- 三家内置预设会在对话请求里固定带一个参数：Grok 的 `grok-4.3` 到 `grok-4.7` 带 `reasoning_effort: "low"`（默认强度要等十几秒甚至更久）；DeepSeek 带 `thinking: {"type": "disabled"}`（默认开思考，而带工具的请求要回传全部历史思考内容，否则报 400；关掉和原来的 `deepseek-chat` 一样）；GPT 的 `gpt-6-luna` 默认关闭推理，Responses 用 `reasoning.effort`，Chat Completions 用 `reasoning_effort`。想自己控制参数，用自定义服务商的「额外请求体参数」。
 - 模块参数里的文本不要出现英文双引号。`& = % +` 等字符可以放心用。（在设置面板里写系统提示词没有这个限制。）
 - 中转地址写到 `/v1` 为止，只写域名时自动补 `/v1`；也可以直接写完整的接口地址。
 - 中转如果是自己搭的、不需要密钥，`RelayKey` 可以留空。
@@ -151,16 +158,17 @@ Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图�
 | `ImageProvider` | 默认模型 | 密钥用哪一项 |
 | --- | --- | --- |
 | `grok` | `grok-imagine-image-2.0` | `GrokKey` |
-| `openai` | `gpt-image-2.6-flare`（自动要求 JPEG，体积小） | `OpenAIKey` |
+| `openai` | `gpt-image-2.6-flare`（默认 JPEG，可改成 PNG 或 WebP） | `OpenAIKey` |
 | `gemini` | `gemini-nano-banana-3` | `GeminiKey` |
 | `relay` | 必须填 `ImageModel` | `RelayKey`，地址用 `RelayURL` |
 
 - Gemini 画图走原生的 `:generateContent`，需要付费的密钥。Imagen 系列已经下线，填了会直接提示。
 - 自定义服务商或中转的地址是 `generativelanguage.googleapis.com` 时，画图也走 Gemini 原生接口；别的地址一律用 OpenAI 风格的 `/images/generations`。
-- 对话模型要支持工具调用（这几家的官方接口都支持，中转要看它背后接的模型）。不支持时，脚本会去掉工具再试一次，这时只能聊天、不能画图。
-- GPT 的 `gpt-6.2-sol` 等型号在 Chat Completions 里不能带工具。要画图就用默认的 `gpt-6-luna`，或者在自定义服务商里选 OpenAI Responses 格式。
+- 对话模型需要支持工具调用。对话接口拒绝工具时，Siri 会说明原因，剩余时间足够就继续提供文字回答。「最近请求」显示「仅文字」。若选择了 `gpt-6.3-astra`，请用 Responses 对话。
+- 在「模型 → 绘图」设置格式、生成质量和尺寸。用 `auto` 自动选择尺寸，也可输入 `1024x1536`、`1536×1024` 等数值。可用尺寸由模型决定。选择 JPEG 或 WebP 时可设置压缩参数，选择 PNG 时不发送压缩参数。
+- 中转和自定义服务商默认沿用上游的输出格式。设置了绘图参数后，面板测试和 Siri 均会带上它们。Grok 和 Google 原生绘图使用各自的默认设置。
 - Claude、DeepSeek 自己不能画图，可以用它们对话、用别家画图。
-- 本地最多保留最近 5 张图（合计约 18 MB 以内），单张不能超过 9 MB。
+- 单张图片最大 18 MB。最多保留最近 5 张，合计不超过 12 个存储块，超过后按从旧到新的顺序清理。
 - 画图比对话慢，建议 `Timeout` 设到 60 秒以上。对话和画图共用这一个时间额度；画图的生成和下载加起来不超过它。
 - 要让 Surge 能拦下图片请求，模块会把 `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com` 加进 MITM 主机名。千问真实生成的图片路径不一样，不会被拦。
 
@@ -235,7 +243,7 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 | 页面 | 内容 |
 | --- | --- |
 | 概览 | 顶部是当前的服务商、模型和状态（密钥、余额、设置页里的账号名、绘图、最近一次测试），可以直接「测试连接」。下面是「数据」（成功率、请求数、余额、平均耗时）、「接管状态」（四类请求现在开没开）、「最近请求」（最近的 8 条：哪个功能、时间、耗时、字数、模型；失败的带原因；原样交给千问的标「放行」） |
-| 模型 | 「对话模型」：服务商（内置的、自己添加的，最后一项「添加服务商」）、模型、密钥；中转还有地址和接口格式；自定义服务商还有名称、接口格式、地址和折叠着的高级选项，见[自定义服务商](#自定义服务商)。点模型旁边的「选择」，会向服务商要模型列表，搜一下点一下就填好。「测试连接」：随便问一句，看回答和耗时，用的是上面还没保存的设置，所以可以先试，试好了再保存。「绘图」：服务商、模型；「画一张试试」直接在面板里看效果（和 Siri 里画图用同样的大小、格式检查） |
+| 模型 | 「对话模型」：服务商（内置的、自己添加的，最后一项「添加服务商」）、模型、密钥；中转还有地址和接口格式；自定义服务商还有名称、接口格式、地址和折叠着的高级选项，见[自定义服务商](#自定义服务商)。点模型旁边的「选择」，会向服务商要模型列表，搜一下点一下就填好。「测试连接」：随便问一句，看回答和耗时，用的是上面还没保存的设置，所以可以先试，试好了再保存。「绘图」可选服务商、模型和输出参数。「画一张试试」直接在面板里看效果（和 Siri 里画图用同样的大小、格式检查） |
 | 提示词 | 三份：Siri 对话、写作工具、视觉智能。折叠着只显示「内置」还是「自定义」，点开才能看和改。选自定义时先带出内置内容，在上面改；写作工具的输出格式要求会自动附在后面 |
 | 接管 | 视觉智能、写作工具、Siri 对话、设置页账号名各一个开关，写明靠什么认出来、做什么、打开和关闭各会怎样，见[接管开关](#接管开关) |
 | 设置 | 「外观」：主题（高斯模糊 / 简约），下面有「外观：主题」的说明。「通用」：最多等待、回答长度上限、请求策略、账号名格式、日志等级。「维护」：清除统计；恢复为模块参数（自定义服务商保留）。「关于」：版本、运行位置 |

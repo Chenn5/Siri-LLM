@@ -5,7 +5,7 @@ import { CHUNK_CHARS, KEEP_HISTORY, MAX_CHUNKS, loadImage, readState, recordPass
 
 const ID = "a".repeat(32);
 const imageKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_")).sort();
-const GROUPS = ["QUJD", "REVG", "R0hJ", "SktM"];
+const GROUPS = ["QUJD", "REVG", "R0hJ", "SktM", "TU5P", "UFFS", "U1RV", "VldY"];
 /** 凑一段 chunks 块的 base64：每块内容不同（好查拼接顺序），最后一块不满 */
 const fakeB64 = chunks => GROUPS.slice(0, chunks).map((group, i) => group.repeat(i < chunks - 1 ? CHUNK_CHARS / 4 : 5)).join("");
 
@@ -168,15 +168,16 @@ test("saveImage：有一块写不进去时撤回已经写的，不留残块、�
 	assert.deepEqual(readState().images, [{ id: kept, n: 1 }]);
 });
 
-test("saveImage：淘汰旧图时把它的所有块一起删掉；所有图加起来超过 6 块也淘汰最旧的", () => {
+test("saveImage：淘汰旧图时把它的所有块一起删掉；所有图加起来超过 12 块也淘汰最旧的", () => {
 	surge.reset();
 	const [a, b, c] = ["a", "b", "c"].map(char => char.repeat(32));
-	saveImage({ id: a, mime: "image/png", b64: fakeB64(3) });
-	saveImage({ id: b, mime: "image/png", b64: fakeB64(3) });
-	assert.deepEqual(readState().images, [{ id: a, n: 3 }, { id: b, n: 3 }], "正好 6 块，不淘汰");
+	saveImage({ id: a, mime: "image/png", b64: fakeB64(6) });
+	saveImage({ id: b, mime: "image/png", b64: fakeB64(6) });
+	assert.deepEqual(readState().images, [{ id: a, n: 6 }, { id: b, n: 6 }], "正好 12 块，不淘汰");
 	saveImage({ id: c, mime: "image/png", b64: "QUJD" });
-	assert.deepEqual(readState().images, [{ id: b, n: 3 }, { id: c, n: 1 }], "7 块了，最旧的整张删掉");
-	assert.deepEqual(imageKeys(), [`SiriLLMImage_${b}`, `SiriLLMImage_${b}_1`, `SiriLLMImage_${b}_2`, `SiriLLMImage_${c}`]);
+	assert.deepEqual(readState().images, [{ id: b, n: 6 }, { id: c, n: 1 }], "13 块了，最旧的整张删掉");
+	assert.equal(imageKeys().length, 7);
+	assert.equal(loadImage(b).b64, fakeB64(6));
 	assert.equal(loadImage(a), null);
 });
 

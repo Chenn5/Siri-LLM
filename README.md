@@ -1,69 +1,56 @@
 <p align="center">
-  <img src="../icons/siri-llm.png" width="180" alt="Siri 大模型图标">
+  <img src="docs/icon.png" width="128" alt="Siri 大模型">
 </p>
 
-<h1 align="center">Siri 大模型</h1>
+<h1 align="center">Siri-LLM</h1>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Surge-%E6%94%AF%E6%8C%81-orange?style=flat-square" alt="Surge">
-  <img src="https://img.shields.io/badge/Loon-%E6%94%AF%E6%8C%81-blue?style=flat-square" alt="Loon">
-  <img src="https://img.shields.io/badge/Quantumult%20X-%E6%94%AF%E6%8C%81-brightgreen?style=flat-square" alt="Quantumult X">
-  <img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash">
-</p>
+在 iPhone 上用自己的 API 为 Siri 提供问答和绘图。写作工具、视觉智能和千问设置页里的账号名都能单独开关。脚本在设备本地运行，模型请求发给你选择的服务商。
 
-> 作者：baby。当前由 [githubdulong/Script](<https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm>) 的 `BabyBackup/siri-llm` 目录备份维护。
+## 小火箭安装
 
-Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
+在 Shadowrocket 中先停用旧的 Siri 大模型模块，添加下面的订阅地址，确认 HTTPS 解密已经开启且证书已受信任。
 
-写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
-支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
+```text
+https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
+```
 
-## 打开方法
+进入 **iOS 设置 → 千问 → 反馈与申诉**，打开面板。已有的面板设置保存在同一代理工具的本地存储中。升级后可在「设置 → 关于」确认版本。只在本机填写 API 密钥，公开仓库和订阅地址中都不要放密钥。
 
-装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
-模型、密钥、提示词和每一项开关都在里面改，Surge、Loon、Stash 也可以在模块 / 插件 / 覆写参数里填。
+## 使用 OpenAI 绘图
 
-## 安装
+进入「模型」页，按下面的例子设置。已有的自定义 OpenAI Responses 服务商可以继续用。
 
-先开启 MITM 并信任证书，再按你用的工具安装。
+| 位置 | 选项 | 示例 |
+| --- | --- | --- |
+| 对话模型 | 服务商 / 对话接口 | ChatGPT / Responses |
+| 对话模型 | 模型 | `gpt-6.3-astra` |
+| 绘图 | 服务商 / 模型 | ChatGPT / `gpt-image-2.6-flare` |
+| 绘图 | 输出格式 | JPEG、PNG 或 WebP |
+| 绘图 | 生成质量 | 自动、低、中或高 |
+| 绘图 | 尺寸（宽×高） | `auto`、`1536x1024` 或 `1024x1536` |
+| 绘图 | 压缩参数 | JPEG 或 WebP 可填 0 到 100，留空采用服务商默认值 |
 
-### Surge 模块
+点「保存」，对 Siri 说「问千问，画一只站在冰面上的小企鹅」。生成图片耗时较长时，可在「设置」把「最多等待」调到 110 秒。绘图可能产生 API 费用。
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.sgmodule
+- 「画一张试试」直接请求绘图服务，显示实际返回的格式、像素和大小，最多等待 55 秒。
+- Siri 先问对话模型，再根据工具调用请求图片。到「概览 → 最近请求」看结果。「绘图」表示进入绘图流程，「仅文字」会说明对话服务拒绝工具调用的原因。
+- 内置 ChatGPT 默认通过 Responses 对话。绘图仍走 `/v1/images/generations`，使用中转时请确认它支持这两个接口。
 
-### Loon 插件
+## 其他客户端
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.lpx
+[Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.stoverride)
 
-### Quantumult X 远程重写
+[使用说明](docs/USAGE.md) · [开发与构建](docs/DEVELOPMENT.md)
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.quanx.conf
+## 已知限制
 
-### Stash 覆写
+- 本地只接收 PNG、JPEG 和 WebP，单张最多 18,000,000 字节。图片较大时还受设备内存和代理工具存储能力影响。
+- 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
+- 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。
+- 版本 1.7.0 的 Shadowrocket 脚本经过本地模拟测试。18 MB 图片在 iPhone 上的实际表现待验证。
 
-https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.stoverride
+## 来源与许可
 
-覆写参数需要 Stash 5.0 及以上。
+Chenn5 独立维护，基于 baby（Yu9191）的 [Siri 大模型 1.6.2](https://github.com/githubdulong/Script/tree/0269e9de4ee4ccc120a6fe1585b68e760e9c0c45/BabyBackup/siri-llm)。感谢 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 对续聊、Gemini 原生绘图、断流重试和设置面板的贡献，以及 [@macdaox](https://github.com/macdaox) 对 Quantumult X 导入的修复。
 
-Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工具里手动更新。
-
-参数、画图、自定义服务商等见[使用说明](docs/USAGE.md)，自己构建见[开发说明](docs/DEVELOPMENT.md)。
-
-> 真机验证过：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
-> 其余画图、写作工具、账号名，Quantumult X 导入之后的运行，以及 Stash 没在真机上用过，依据抓包、官方文档和自动测试编写；设置面板换了新界面，还没有在真机上看过。
-
-## 免责声明
-
-本项目仅供学习交流使用，请在合法合规的前提下使用。
-与千问及其关联公司无关，使用产生的任何后果由使用者自行承担。
-
-## License
-
-[MIT license](LICENSE)
-
-脚本里打包了 [@nsnanocat/util](https://github.com/NSNanoCat/util)（Apache-2.0），见 [NOTICE](NOTICE)。
-
-## 致谢
-
-- [@Rabbit-Spec](https://github.com/Rabbit-Spec)：提交了续聊、Gemini 原生画图和断流重试的修复，重做了设置面板的界面，并在 iOS 和 Mac 上测试。
-- [@macdaox](https://github.com/macdaox)：提交了 Quantumult X 远程重写导入报错的修复（去掉配置文件的段头），并在真机上测试。
+[MIT License](LICENSE) · 第三方依赖 `@nsnanocat/util` 的授权见 [NOTICE](NOTICE) 和 [Apache-2.0](licenses/NSNanoCat-util.txt)。

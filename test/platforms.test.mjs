@@ -11,7 +11,7 @@ import { renderLoon, renderModule, renderQuanX, renderStash } from "../src/modul
  * 并且彼此对得上：拦截地址、主机名、超时、参数、脚本文件名。
  */
 const BASE = "https://raw.example.com/me/repo/main/dist";
-const ICON = "https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/icons/siri-llm.png";
+const ICON = "https://raw.example.com/me/repo/main/docs/icon.png";
 const options = { version: "1.2.3", date: "2026-11-05 03:12:00", scriptBase: BASE };
 const files = { Surge: renderModule(options), Loon: renderLoon(options), "Quantumult X": renderQuanX(options), Stash: renderStash(options) };
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
@@ -59,7 +59,7 @@ test("Loon：元信息的顺序和写法同用户的 .lpx（#!key=value，等号
 	);
 	assert.ok(header.includes(`#!icon=${ICON}`));
 	assert.ok(header.includes("#!name=Siri 大模型"));
-	assert.ok(header.includes("#!author=baby"));
+	assert.ok(header.includes("#!author=baby, Chenn5"));
 	assert.ok(header.includes("#!system=ios"));
 	assert.ok(header.includes("#!loon_version=3.5.1(978)"));
 	assert.ok(header.includes("#!date=2026-11-05 03:12:00"));
@@ -92,7 +92,7 @@ test("Loon [Argument]：每个参数一行、顺序和参数表一致；输入�
 	}
 	assert.deepEqual(
 		declared.filter(item => item.select).map(item => item.name),
-		["Provider", "RelayFormat", "EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "LogLevel"],
+		["Provider", "OpenAIFormat", "RelayFormat", "ImageFormat", "ImageQuality", "EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "LogLevel"],
 	);
 	assert.ok(!/(?:^|\n)\w+ = (?:switch|number)/.test(files.Loon), "开关用 1 / 0 的下拉，值保持文字，和 Surge 一致");
 });

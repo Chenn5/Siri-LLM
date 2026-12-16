@@ -46,7 +46,7 @@ test("state：值来自模块参数，密钥只给「有没有填」和遮住的
 	assert.ok(!JSON.stringify(view).includes("1234567890abcdef"), "密钥不会出现在响应里");
 	assert.ok(!JSON.stringify(view).includes('"short"'));
 	assert.deepEqual(view.saved, []);
-	assert.deepEqual(view.limits, { timeout: TIMEOUT, custom: 20 });
+	assert.deepEqual(view.limits, { timeout: TIMEOUT, custom: 20, imageMB: 18 });
 	assert.deepEqual(view.builtin, { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT });
 	assert.equal(view.values.ComposePrompt, "", "创作提示词默认留空，用内置的");
 	assert.notEqual(view.builtin.plain, view.builtin.draw);
@@ -363,7 +363,7 @@ test("draw：图片太大、格式认不出、上游报错、没选绘图服务�
 	const huge = await imageServer(t, fakePng(64, 64, MAX_IMAGE_BYTES));
 	const tooBig = await api("draw", { values: imageDraft(huge) });
 	assert.equal(tooBig.ok, false);
-	assert.match(tooBig.error, /图片太大（9\.1 MB）/);
+	assert.match(tooBig.error, /图片太大（18\.1 MB）/);
 	assert.equal(tooBig.model, "img-model");
 
 	const junk = await imageServer(t, Uint8Array.from([1, 2, 3, 4, 5]));

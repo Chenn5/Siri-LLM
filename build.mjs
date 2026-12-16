@@ -9,10 +9,10 @@ import { renderLoon, renderModule, renderQuanX, renderStash } from "./src/module
  *
  * 环境变量 SCRIPT_BASE：脚本所在网址的前缀，例如 https://raw.githubusercontent.com/你/仓库/main/dist
  *   - 设置了：配置里的脚本路径是完整网址，装的时候各个工具自动下载脚本；
- *   - 没设置：脚本路径是文件名，把 Surge 模块和 dist 里的 .js 放进 Surge 配置目录即可（其余三个工具要用网址）。
+ *   - 显式留空：脚本路径是文件名，把 Surge 模块和 dist 里的 .js 放进 Surge 配置目录即可（其余三个工具要用网址）。
  */
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-const scriptBase = process.env.SCRIPT_BASE ?? "";
+const scriptBase = process.env.SCRIPT_BASE ?? "https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist";
 
 mkdirSync("dist", { recursive: true });
 await build({ ...bundleOptions, logLevel: "info" });

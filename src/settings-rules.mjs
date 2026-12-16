@@ -1,4 +1,4 @@
-import { IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
+import { IMAGE_OPTIONS, IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
 import { PROVIDERS, resolveProviderName } from "./providers.mjs";
@@ -93,10 +93,14 @@ const RULES = {
 		const url = normalizeRelayURL(line.value);
 		return url && !/\s/.test(url) ? ok(url) : fail("中转地址要以 http:// 或 https:// 开头。");
 	},
+	OpenAIFormat: raw => {
+		const text = raw.trim().toLowerCase() || "responses";
+		return ["openai", "responses"].includes(text) ? ok(text) : fail("ChatGPT 对话接口请选择 Responses 或 Chat Completions。");
+	},
 	RelayFormat: raw => {
 		const text = raw.trim().toLowerCase();
 		if (!text) return ok("");
-		return ["openai", "anthropic", "claude"].includes(text) ? ok(text === "openai" ? "openai" : "anthropic") : fail("接口格式只能选 OpenAI 或 Claude。");
+		return ["openai", "responses", "anthropic", "claude"].includes(text) ? ok(text === "claude" ? "anthropic" : text) : fail("中转接口请选择 OpenAI、Responses 或 Claude。");
 	},
 	ImageProvider: raw => {
 		if (!raw.trim()) return ok("");
@@ -115,6 +119,7 @@ const RULES = {
 		return unique.length > MAX_CUSTOM ? fail(`最多添加 ${MAX_CUSTOM} 个自定义服务商。`) : ok(unique.join(","));
 	},
 	ImageModel: model("绘图的模型名称"),
+	...IMAGE_OPTIONS,
 	SystemPrompt: raw => {
 		const value = raw
 			.replace(/\r\n?/g, "\n")

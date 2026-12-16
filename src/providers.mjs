@@ -3,6 +3,7 @@ import { customProviderId, parseProviderId } from "./custom.mjs";
 /**
  * 内置服务商表。想再兼容一家，在这里加一行即可（OpenAI 兼容的也可以直接用 relay）。
  *
+ * - format "responses"：OpenAI Responses（/responses）
  * - format "openai"：OpenAI 兼容接口（/chat/completions），绝大多数服务商都是这种
  * - format "anthropic"：Claude 的 Messages 接口（/messages）
  * - arg：模块参数的前缀，如 Grok → GrokKey / GrokModel
@@ -36,15 +37,18 @@ export const PROVIDERS = {
 	openai: {
 		label: "ChatGPT",
 		arg: "OpenAI",
-		format: "openai",
+		format: "responses",
 		baseURL: "https://api.openai.com/v1",
 		model: "gpt-6-luna",
 		vision: true,
-		// Chat Completions 里 GPT-6 系列只有 reasoning_effort 为 none 才能带工具（画图要用）；gpt-6.2-sol 等拒收 none，所以只给 luna 带
-		body: model => (/^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {}),
+		// Luna 默认关闭推理以缩短等待，其他模型使用各自的默认强度。
+		body: (model, format) => {
+			if (!/^gpt-6-luna$/i.test(model)) return {};
+			return format === "responses" ? { reasoning: { effort: "none" } } : { reasoning_effort: "none" };
+		},
 		site: "https://chatgpt.com",
 		maxTokensField: "max_completion_tokens",
-		// gpt-image 系列默认返回很大的 PNG，改成 JPEG 才放得进 Surge 的本地存储
+		// 默认用 JPEG 节省流量和缓存空间，面板里可以单独指定格式
 		image: { model: "gpt-image-2.6-flare", body: model => (model.startsWith("gpt-image") ? { output_format: "jpeg" } : {}) },
 	},
 	gemini: {

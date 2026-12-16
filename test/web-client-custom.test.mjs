@@ -375,7 +375,7 @@ test("用自定义服务商画图：和对话是同一份时共用密钥；「�
 	panel.row(CARD, "高级选项").click();
 	panel.type(panel.areaOf(CARD, "额外请求头"), "X-A: 1");
 	panel.choose(panel.select("绘图", "服务商"), optionValue(panel.select("绘图", "服务商"), "OpenAI 兼容"));
-	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型"], "和对话是同一份，不用再填一遍密钥");
+	assert.deepEqual(panel.labels("绘图"), ["服务商", "模型", "输出格式", "生成质量", "尺寸（宽×高）"], "和对话是同一份，不用再填一遍密钥");
 	assert.match(panel.section("绘图").querySelector(".foot").textContent, /和对话用的是同一把密钥/);
 	assert.equal(panel.input("绘图", "模型").attrs.placeholder, "必填");
 
@@ -385,7 +385,7 @@ test("用自定义服务商画图：和对话是同一份时共用密钥；「�
 	await panel.settle();
 	const result = panel.section("绘图").querySelector(".result");
 	assert.ok(result.hasClass("good"));
-	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI 兼容 · img-1 · 64×48/);
+	assert.match(result.querySelector(".meta").textContent, /^成功 · \d+\.\d 秒 · OpenAI 兼容 · img-1 · PNG · 64×48/);
 	assert.equal(up.requests[0].url, "/v1/images/generations");
 	assert.equal(up.requests[0].headers.authorization, "Bearer sk-draw-1");
 	assert.equal(up.requests[0].headers["x-a"], "1");

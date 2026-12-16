@@ -56,7 +56,7 @@ test("接口格式：claude 归一成 anthropic；乱填拒绝", () => {
 	assert.deepEqual(check("RelayFormat", "claude"), { value: "anthropic" });
 	assert.deepEqual(check("RelayFormat", "anthropic"), { value: "anthropic" });
 	assert.deepEqual(check("RelayFormat", ""), { value: "" });
-	assert.match(check("RelayFormat", "gemini").error, /只能选 OpenAI 或 Claude/);
+	assert.match(check("RelayFormat", "gemini").error, /中转接口请选择 OpenAI、Responses 或 Claude/);
 });
 
 test("绘图服务商：只收能画图的，空值表示不画图", () => {
@@ -144,4 +144,14 @@ test("视觉智能提示词：和系统提示词一样（保留引号、换行�
 	assert.deepEqual(check("VisionPrompt", ""), { value: "" });
 	assert.match(check("VisionPrompt", "x".repeat(8001)).error, /视觉智能提示词太长了，最多 8000/);
 	assert.ok(!check("VisionPrompt", "x".repeat(8001)).error.includes("系统提示词"));
+});
+
+test("绘图参数：允许自动尺寸和手机乘号，拦下不支持的格式、负数和越界压缩值", () => {
+	for (const [key, raw] of [["ImageFormat", "gif"], ["ImageQuality", "hi"], ["ImageSize", "0x1024"], ["ImageSize", "1024"], ["ImageCompression", "101"], ["ImageCompression", "-1"], ["OpenAIFormat", "invalid"]]) {
+		assert.ok(check(key, raw).error, key);
+	}
+	assert.equal(check("ImageSize", "1536 × 1024").value, "1536x1024");
+	assert.equal(check("ImageSize", "").value, "auto");
+	assert.equal(check("ImageCompression", "100").value, "100");
+	assert.equal(check("RelayFormat", "Responses").value, "responses");
 });

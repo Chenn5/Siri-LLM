@@ -23,6 +23,7 @@ export function client(boot) {
 	const tool = boot.app || "Surge";
 	/** 面板之外的另一份配置：Surge 的模块参数、Loon 的插件参数、Stash 的覆写参数；Quantumult X 没有，退回内置默认值 */
 	const source = {
+		Shadowrocket: { name: "模块参数", reset: "改用 Shadowrocket 模块参数里填的值" },
 		Surge: { name: "模块参数", reset: "改用 Surge 模块参数里填的值" },
 		Loon: { name: "插件参数", reset: "改用 Loon 插件参数里填的值" },
 		Stash: { name: "覆写参数", reset: "改用 Stash 覆写参数里填的值" },
@@ -406,15 +407,15 @@ export function client(boot) {
 		);
 
 	const logRow = entry => {
-		const tone = entry.pass ? "muted" : entry.ok ? "good" : "bad";
+		const tone = entry.pass || entry.warning ? "muted" : entry.ok ? "good" : "bad";
 		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : "");
 		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, entry.chars ? entry.chars + " 字" : "", entry.model];
 		return h(
 			"div",
 			{ class: "row log" },
 			chip(FEATURE_ICON[entry.feature] || "message", tone),
-			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).join(SEP)), entry.error ? h("p", { class: "err" }, entry.error) : null),
-			badge(entry.pass ? "放行" : entry.ok ? "成功" : "失败", tone),
+			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).join(SEP)), entry.error || entry.warning ? h("p", { class: "err" }, entry.error || entry.warning) : null),
+			badge(entry.pass ? "放行" : entry.warning ? "仅文字" : entry.ok ? "成功" : "失败", tone),
 		);
 	};
 
@@ -540,6 +541,13 @@ export function client(boot) {
 		if (item.custom) return customCard(item);
 		const rows = [providerRow()];
 		if (item.missing) return group("对话模型", rows, "这个服务商已经删除了，请重新选一家。", MODEL_HINT);
+		if (item.id === "openai") {
+			rows.push(selectRow({
+				title: "对话接口", name: "OpenAIFormat", fallback: "responses",
+				options: [{ value: "responses", label: "Responses" }, { value: "openai", label: "Chat Completions" }],
+				after: () => renderOne("model"),
+			}));
+		}
 		if (item.relay) {
 			rows.push(textRow({ title: "地址", name: "RelayURL", placeholder: "https://example.com/v1" }));
 			rows.push(
@@ -548,6 +556,7 @@ export function client(boot) {
 					segmented(
 						[
 							{ value: "openai", label: "OpenAI" },
+							{ value: "responses", label: "Responses" },
 							{ value: "anthropic", label: "Claude" },
 						],
 						val("RelayFormat") || "openai",
@@ -561,6 +570,7 @@ export function client(boot) {
 		}
 		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", after: linkButton("选择", () => pickModel("chat")) }));
 		rows.push(secretRow("密钥", item), clearKeyRow(item, "model"));
+		if (item.id === "openai") return group("对话模型", rows, "使用 GPT-6.3 Astra 调用绘图工具时请选择 Responses。", MODEL_HINT);
 		return group("对话模型", rows, item.relay ? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。" : "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。", MODEL_HINT);
 	};
 
@@ -575,6 +585,33 @@ export function client(boot) {
 			foot("会带上 Siri 对话的系统提示词。"),
 		);
 
+	/** 图片接口独立于对话接口。Google 原生绘图和 Grok 使用各自的默认参数。 */
+	const imageOptions = item => {
+		const url = item.custom ? val(fieldName(item.cid, "URL")) : val("RelayURL");
+		if (item.id === "grok" || item.id === "gemini" || (item.id !== "openai" && /^https:\/\/generativelanguage\.googleapis\.com(?:[/:?#]|$)/i.test(url.trim()))) return [];
+		const builtin = item.id === "openai";
+		const format = val("ImageFormat") || "default";
+		const redraw = () => renderOne("image");
+		const rows = [
+			selectRow({
+				title: "输出格式", name: "ImageFormat", fallback: "default", after: redraw,
+				options: [
+					{ value: "default", label: builtin ? "默认（JPEG）" : "服务商默认" },
+					{ value: "jpeg", label: "JPEG" }, { value: "png", label: "PNG" }, { value: "webp", label: "WebP" },
+				],
+			}),
+			selectRow({
+				title: "生成质量", name: "ImageQuality", fallback: "auto", after: redraw,
+				options: [{ value: "auto", label: "自动" }, { value: "low", label: "低" }, { value: "medium", label: "中" }, { value: "high", label: "高" }],
+			}),
+			textRow({ title: "尺寸（宽×高）", name: "ImageSize", placeholder: "auto 或 1536x1024" }),
+		];
+		if (format === "jpeg" || format === "webp" || (builtin && format === "default")) {
+			rows.push(textRow({ title: "压缩参数", name: "ImageCompression", numeric: true, placeholder: "0–100，留空用默认值" }));
+		}
+		return rows;
+	};
+
 	const imageCard = () => {
 		const item = imageProvider();
 		const chat = provider();
@@ -582,17 +619,18 @@ export function client(boot) {
 		if (item) {
 			rows.push(textRow({ title: "模型", name: "ImageModel", placeholder: item.image.model || "必填", after: linkButton("选择", () => pickModel("image")) }));
 			if (item.id !== chat.id) rows.push(secretRow("密钥", item), clearKeyRow(item, "image"));
+			rows.push(...imageOptions(item));
 			rows.push(areaRow({ value: ui.drawText, placeholder: "画什么，不填就画一只小企鹅", rows: 2, oninput: event => (ui.drawText = event.target.value) }));
 			rows.push(actionRow(button({ text: "画一张试试", primary: true, busy: ui.drawBusy, onclick: runDraw })));
 			if (ui.drawBusy) rows.push(wait("正在等待画图，最多 55 秒。"));
 			else if (ui.drawResult) {
 				const result = ui.drawResult;
-				const meta = [result.ok ? "成功" : "失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : "", result.ok ? result.width + "×" + result.height + SEP + Math.round(result.size / 1024) + " KB" : ""].filter(Boolean).join(SEP);
+				const meta = [result.ok ? "成功" : "失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : "", result.ok ? result.mime.split("/")[1].toUpperCase() + SEP + result.width + "×" + result.height + SEP + Math.round(result.size / 1024) + " KB" : ""].filter(Boolean).join(SEP);
 				rows.push(resultRow({ ok: result.ok, meta, body: result.ok ? "" : result.error, image: result.ok ? "data:" + result.mime + ";base64," + result.b64 : null }));
 			}
 		}
 		const same = item && item.id === chat.id ? "和对话用的是同一把密钥。\n" : "";
-		return group("绘图", rows, item ? same + "对话模型需要支持工具调用，才能自己决定要不要画图。\n图片要小于 9 MB。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
+		return group("绘图", rows, item ? same + "对话模型需要支持工具调用。单张图片最多 " + view.limits.imageMB + " MB。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
 	};
 
 	// ---------- 提示词页 ----------
