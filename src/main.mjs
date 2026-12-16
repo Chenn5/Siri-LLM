@@ -1,6 +1,7 @@
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
+import { DISPLAY_NAME } from "./constants.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, imageTool, publishImage } from "./image.mjs";
@@ -44,7 +45,7 @@ const safeReason = error => (error instanceof SyntaxError ? "数据格式有误"
  * @param {string} subtitle 一句话说明发生了什么
  * @param {string} body 补充说明
  */
-const notifyPassThrough = (subtitle, body) => notify("Siri 大模型", subtitle, body);
+const notifyPassThrough = (subtitle, body) => notify(DISPLAY_NAME, subtitle, body);
 
 /**
  * 读出请求里的消息，并判断是 Siri 对话还是写作工具里的「撰写」（见 detectRequest）。

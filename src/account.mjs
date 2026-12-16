@@ -1,6 +1,7 @@
 import { getBalance } from "./balance.mjs";
 import { base64ToBytes } from "./bytes.mjs";
 import { resolveConfig } from "./config.mjs";
+import { DISPLAY_NAME } from "./constants.mjs";
 import { isEnabled } from "./features.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { loadArgs } from "./settings.mjs";
@@ -56,7 +57,7 @@ export function renderAccountName(template, values) {
  * @returns {string} 配置好了按 AccountText 模板生成（全部为空时退回服务商名称），没配好显示「未配置」
  */
 export function describeAccount(cfg, balance) {
-	if (!cfg.ok) return `${cfg.label ?? "Siri 大模型"}${SEPARATOR}未配置`;
+	if (!cfg.ok) return `${cfg.label ?? DISPLAY_NAME}${SEPARATOR}未配置`;
 	return renderAccountName(cfg.accountText, { provider: cfg.label, model: cfg.model, balance }) || cfg.label;
 }
 

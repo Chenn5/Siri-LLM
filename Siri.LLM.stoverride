@@ -1,11 +1,11 @@
-name: 'Siri 大模型'
+name: 'Siri 智联'
 desc: '把 Siri 的通用问答和画图改成用你自己的大模型，写作工具和视觉智能也一并接管，每一项都能单独开关。支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。密钥和模型名可以在覆写参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。状态看首页的磁贴。'
 author: 'baby, Chenn5'
 homepage: 'https://github.com/Chenn5/Siri-LLM'
 icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/docs/icon.png'
 category: 'AI'
 date: '2026-12-16'
-version: '1.9.0'
+version: '1.9.1'
 arguments-version: 1
 arguments:
   Provider:
@@ -274,7 +274,7 @@ http:
 tiles:
   - name: SiriLLM.panel
     interval: 600
-    title: 'Siri 大模型'
+    title: 'Siri 智联'
     content: '点一下打开设置面板'
     icon: 'waveform'
     backgroundColor: '#636366'

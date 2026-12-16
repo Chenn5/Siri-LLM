@@ -1,10 +1,9 @@
+import { DISPLAY_NAME } from "./constants.mjs";
 import { APP } from "./platform.mjs";
 import { client } from "./web-client.mjs";
 import { glass } from "./web-glass.mjs";
 import { FAVICON_DARK, FAVICON_LIGHT } from "./web-icon.mjs";
 import { STYLE } from "./web-style.mjs";
-
-const TITLE = "Siri 大模型";
 
 /**
  * 把文字放进网页前先转义，免得里面的 < > & " ' 被当成网页代码。
@@ -50,14 +49,14 @@ const shell = ({ nonce, body, script = "" }) => `<!doctype html>
 <meta name="theme-color" content="#0f131a" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="${TITLE}">
+<meta name="apple-mobile-web-app-title" content="${DISPLAY_NAME}">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" media="(prefers-color-scheme: light)" href="${FAVICON_LIGHT}">
 <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="${FAVICON_DARK}">
 <link rel="apple-touch-icon" href="${FAVICON_LIGHT}">
-<title>${TITLE}</title>
+<title>${DISPLAY_NAME}</title>
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body>

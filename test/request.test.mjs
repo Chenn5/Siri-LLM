@@ -200,7 +200,7 @@ test("看不懂的请求（不是 JSON / 没有消息 / 没有请求体）原样
 	}
 	assert.equal(surge.calls.length, 0);
 	for (const note of surge.notifications) {
-		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "请求格式看不懂，已交给千问"]);
+		assert.deepEqual([note.title, note.subtitle], ["Siri 智联", "请求格式看不懂，已交给千问"]);
 		assert.equal(note.body, "这条请求不是预期的 Siri 对话，没有用你的模型。\n把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。");
 		assert.equal(note.options, undefined, "没有点击动作");
 	}
@@ -241,7 +241,7 @@ test("脚本自己出了意外：请求原样放行，弹通知说明原因（�
 		assert.deepEqual(out, {}, "放行");
 		assert.equal(surge.notifications.length, 1);
 		const note = surge.notifications[0];
-		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "脚本出错，请求已交给千问"]);
+		assert.deepEqual([note.title, note.subtitle], ["Siri 智联", "脚本出错，请求已交给千问"]);
 		assert.equal(note.body, `原因：存储写不进去${"。".repeat(80 - "存储写不进去".length)}\n详细情况看 Surge 的日志。`);
 	} finally {
 		restore();

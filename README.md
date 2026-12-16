@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="Siri 大模型">
+  <img src="docs/icon.png" width="128" alt="Siri 智联">
 </p>
 
-<h1 align="center">Siri-LLM</h1>
+<h1 align="center">Siri 智联</h1>
 
 在 iPhone 上用自己的 API 为 Siri 提供问答和绘图。写作工具、视觉智能和千问设置页里的账号名都能单独开关。脚本在设备本地运行，模型请求发给你选择的服务商。
 
 ## 小火箭安装
 
-在 Shadowrocket 中先停用旧的 Siri 大模型模块，添加下面的订阅地址，确认 HTTPS 解密已经开启且证书已受信任。
+已订阅 Chenn5 版本的用户直接更新原模块即可。首次安装时，请先停用原版「Siri 大模型」，再在 Shadowrocket 中添加下面的订阅地址。确认 HTTPS 解密已开启且证书已受信任。
 
 ```text
 https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule

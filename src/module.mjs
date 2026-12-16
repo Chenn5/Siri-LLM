@@ -1,7 +1,6 @@
 import { ARGUMENTS, ON_OFF } from "./arguments.mjs";
-import { ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
+import { DISPLAY_NAME, ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
 
-const NAME = "Siri 大模型";
 const AUTHOR = "baby, Chenn5";
 const HOMEPAGE = "https://github.com/Chenn5/Siri-LLM";
 const HOSTS = [SIRI_HOST, OAUTH_HOST, IMAGE_HOST];
@@ -46,7 +45,7 @@ export function renderModule({ version, date, scriptBase = "" }) {
 		return `SiriLLM.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
 	});
 	return [
-		`#!name = ${NAME}`,
+		`#!name = ${DISPLAY_NAME}`,
 		`#!desc = ${WHAT}\\n${MODELS}\\n密钥和模型名可以在模块参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。\\n状态看 Surge 的面板。`,
 		`#!author = ${AUTHOR}`,
 		"#!category = AI",
@@ -61,7 +60,7 @@ export function renderModule({ version, date, scriptBase = "" }) {
 		`SiriLLM.panel = type=generic, timeout=${PANEL_TIMEOUT}, engine=webview, script-path=${at("panel")}, argument=${argument}`,
 		"",
 		"[Panel]",
-		`SiriLLM = script-name=SiriLLM.panel, title="${NAME}", content="点面板上的刷新按钮，测试模型是否连通", style=info, update-interval=1`,
+		`SiriLLM = script-name=SiriLLM.panel, title="${DISPLAY_NAME}", content="点面板上的刷新按钮，测试模型是否连通", style=info, update-interval=1`,
 		"",
 		"[MITM]",
 		`hostname = %APPEND% ${HOSTS.join(", ")}`,
@@ -96,7 +95,7 @@ export function renderLoon({ date, scriptBase = "" }) {
 		return `http-request ${pattern} ${options.join(", ")}`;
 	});
 	return [
-		`#!name=${NAME}`,
+		`#!name=${DISPLAY_NAME}`,
 		`#!desc=${WHAT}${MODELS}密钥和模型名可以在插件参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。`,
 		`#!author=${AUTHOR}`,
 		"#!tag=AI",
@@ -178,7 +177,7 @@ export function renderStash({ version, date, scriptBase = "" }) {
 	]);
 	const providers = [...HOOKS.map(({ name }) => name), "panel"].flatMap(name => [`  SiriLLM.${name}:`, `    url: ${at(name)}`, "    interval: 86400"]);
 	return [
-		`name: ${yamlText(NAME)}`,
+		`name: ${yamlText(DISPLAY_NAME)}`,
 		`desc: ${yamlText(`${WHAT}${MODELS}密钥和模型名可以在覆写参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。状态看首页的磁贴。`)}`,
 		`author: ${yamlText(AUTHOR)}`,
 		`homepage: ${yamlText(HOMEPAGE)}`,
@@ -199,7 +198,7 @@ export function renderStash({ version, date, scriptBase = "" }) {
 		"tiles:",
 		"  - name: SiriLLM.panel",
 		"    interval: 600",
-		`    title: ${yamlText(NAME)}`,
+		`    title: ${yamlText(DISPLAY_NAME)}`,
 		"    content: '点一下打开设置面板'",
 		"    icon: 'waveform'",
 		"    backgroundColor: '#636366'",

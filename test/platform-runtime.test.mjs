@@ -89,7 +89,7 @@ test("Quantumult X：放行时连不上原服务器，给 502，不会没有响�
 	assert.equal(out.status, "HTTP/1.1 502 Bad Gateway");
 	assert.equal(out.body, "Bad Gateway");
 	assert.equal(qx.notifications.length, 1);
-	assert.equal(qx.notifications[0].title, "Siri 大模型");
+	assert.equal(qx.notifications[0].title, "Siri 智联");
 	assert.equal(qx.notifications[0].subtitle, "请求格式看不懂，已交给千问");
 });
 
@@ -266,7 +266,7 @@ test("Stash：没被代入的参数模板（Stash 5.0 以前不认覆写参数�
 test("Stash：首页磁贴拿到的是 title / content / backgroundColor / icon（没有 Surge 的 style），颜色和图标跟着状态", async () => {
 	const stash = createStash();
 	const broken = await run(stash, "SiriLLM.panel.js", {});
-	assert.deepEqual([broken.title, broken.backgroundColor, broken.icon, "style" in broken], ["Siri 大模型", "#FF453A", "xmark.circle", false]);
+	assert.deepEqual([broken.title, broken.backgroundColor, broken.icon, "style" in broken], ["Siri 智联", "#FF453A", "xmark.circle", false]);
 	assert.match(broken.content, /提示 {2}Grok 的密钥/);
 
 	saveSettings(stash, { Provider: "relay", RelayURL: "http://127.0.0.1:9/v1", RelayModel: "m", RelayKey: "k" });

@@ -93,7 +93,7 @@ test("请求脚本（打包后）：配置有问题时显示原因；看不懂�
 	const passThrough = await runBundle("SiriLLM.request.js", { surge, body: { hello: 1 }, argument: argString({ Provider: "grok", GrokKey: "k" }) });
 	assert.equal(JSON.stringify(passThrough), "{}");
 	assert.equal(surge.notifications.length, 1, "配置有问题显示在 Siri 里不弹通知；放行才弹一条");
-	assert.equal(surge.notifications[0].title, "Siri 大模型");
+	assert.equal(surge.notifications[0].title, "Siri 智联");
 	assert.equal(surge.notifications[0].subtitle, "请求格式看不懂，已交给千问");
 	assert.equal(surge.calls.length, 0);
 });
@@ -164,7 +164,7 @@ test("面板脚本（打包后）：自动刷新不发对话请求，点刷新�
 	const argument = argString({ Provider: "relay", RelayURL: `${up.url}/v1`, RelayModel: "m" });
 	const auto = await runBundle("SiriLLM.panel.js", { surge, argument, trigger: "auto-interval" });
 	assert.equal(surge.calls.length, 0);
-	assert.equal(auto.title, "Siri 大模型");
+	assert.equal(auto.title, "Siri 智联");
 	const button = await runBundle("SiriLLM.panel.js", { surge, argument, trigger: "button" });
 	assert.equal(surge.calls.length, 1);
 	assert.match(button.content, /测试 {2}成功/);
@@ -212,7 +212,12 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 		const done = await runBundle("SiriLLM.web.js", { surge, method: "POST", url: `${WEB_ORIGIN}/siri-llm/api/${action}`, headers: { ...init.headers, "sec-fetch-site": "same-origin" }, body: init.body, argument });
 		return { status: done.response.status, json: async () => JSON.parse(done.response.body) };
 	};
-	const panel = await openPanel({ args, runner: env => runPage(script, env), transport });
+	const panel = await openPanel({ args, runner: env => {
+		env.document.title = /<title>(.*?)<\/title>/.exec(page.response.body)[1];
+		runPage(script, env);
+	}, transport });
+	assert.equal(panel.app.querySelector(".app-name").textContent, "Siri 智联");
+	assert.equal(panel.app.querySelector(".side-brand").textContent, "Siri 智联");
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
 	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
 	assert.ok(panel.calls.every(call => call.headers["X-Siri-Token"] === token), "页面脚本用的是入口跳转地址里的令牌");

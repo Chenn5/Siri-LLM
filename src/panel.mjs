@@ -1,12 +1,12 @@
 import { getBalance } from "./balance.mjs";
 import { maskKey, resolveConfig } from "./config.mjs";
+import { DISPLAY_NAME } from "./constants.mjs";
 import { time } from "./deps.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { loadArgs } from "./settings.mjs";
 import { readState, recordTest } from "./state.mjs";
 import { testModel } from "./test-model.mjs";
 
-const TITLE = "Siri 大模型";
 /** 点刷新按钮测试时，最多等多少秒（面板脚本自身的超时是 30 秒） */
 const TEST_TIMEOUT = 25;
 
@@ -93,7 +93,7 @@ export function renderPanel(cfg, state, balance) {
 	let style = "info";
 	if (!cfg.ok) style = "error";
 	else if (newest) style = newest.ok ? "good" : "alert";
-	return { title: TITLE, content: rows.join("\n"), style };
+	return { title: DISPLAY_NAME, content: rows.join("\n"), style };
 }
 
 /**
@@ -113,7 +113,7 @@ export async function runPanel() {
 		complete(renderPanel(cfg, readState(), balance));
 	} catch (error) {
 		log.error(error?.message ?? error);
-		complete({ title: TITLE, content: `面板出错了：${error?.message ?? error}`, style: "error" });
+		complete({ title: DISPLAY_NAME, content: `面板出错了：${error?.message ?? error}`, style: "error" });
 	}
 }
 

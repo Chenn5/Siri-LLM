@@ -1,6 +1,8 @@
 /**
- * 脚本和模块共用的常量：要拦截的地址。改这里，模块里的 pattern / MITM 主机名会一起变。
+ * 脚本和模块共用的显示名称与拦截地址。
  */
+
+export const DISPLAY_NAME = "Siri 智联";
 
 /** Siri 对话接口所在的主机 */
 export const SIRI_HOST = "prod-yabuli.qianwen.com";

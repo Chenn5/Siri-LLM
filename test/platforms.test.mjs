@@ -58,7 +58,7 @@ test("Loon：元信息的顺序和写法同用户的 .lpx（#!key=value，等号
 		["name", "desc", "author", "tag", "system", "loon_version", "homepage", "icon", "date"],
 	);
 	assert.ok(header.includes(`#!icon=${ICON}`));
-	assert.ok(header.includes("#!name=Siri 大模型"));
+	assert.ok(header.includes("#!name=Siri 智联"));
 	assert.ok(header.includes("#!author=baby, Chenn5"));
 	assert.ok(header.includes("#!system=ios"));
 	assert.ok(header.includes("#!loon_version=3.5.1(978)"));
@@ -147,7 +147,7 @@ test("Stash：顶层键的顺序、单引号字符串、日期只取年月日、
 	assert.ok(all.includes(`icon: '${ICON}'`));
 	assert.ok(all.includes("date: '2026-11-05'"));
 	assert.ok(all.includes("version: '1.2.3'"));
-	assert.ok(all.includes("name: 'Siri 大模型'"));
+	assert.ok(all.includes("name: 'Siri 智联'"));
 	assert.ok(all.includes("category: 'AI'"));
 	for (const line of all.filter(Boolean)) assert.equal(/^ */.exec(line)[0].length % 2, 0, `缩进不是两个空格的整数倍：${line}`);
 	assert.ok(all.includes("arguments-version: 1"));
@@ -208,7 +208,7 @@ test("Stash：script-providers 里有每个脚本和磁贴用到的名字，地�
 	);
 	assert.ok(declared.has(tile[0].replace(/^ +- name: /, "")), "磁贴的名字要是 script-providers 里的键");
 	assert.ok(tile.includes("    interval: 600"));
-	assert.ok(tile.includes("    title: 'Siri 大模型'"));
+	assert.ok(tile.includes("    title: 'Siri 智联'"));
 	assert.match(tile.find(line => line.includes("backgroundColor")), /: '#[0-9A-Fa-f]{6}'$/);
 	assert.ok(!/sparkle/i.test(tile.join("\n")), "不用四角星火花");
 	const url = /url: '([^']+)'/.exec(tile.find(line => line.startsWith("    url: ")))[1];

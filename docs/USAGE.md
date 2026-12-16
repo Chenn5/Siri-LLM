@@ -334,7 +334,7 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 
 ## Surge 面板
 
-模块自带一个「Siri 大模型」Surge 面板（和上面的设置面板是两回事，这个只看状态）：
+「Siri 智联」的 Surge 面板用于查看运行状态。
 
 ```
 对话  DeepSeek · deepseek-flash
