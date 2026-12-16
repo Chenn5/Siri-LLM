@@ -3,19 +3,25 @@ import { deflateRawSync } from "node:zlib";
 import { transform } from "esbuild";
 import { MODULE_ID } from "./src/constants.mjs";
 import { client } from "./src/web-client.mjs";
+import { STYLE } from "./src/web-style.mjs";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
-// 网页代码只在打开设置面板时才需要。压缩后放进单文件，给本机解密留出空间。
+// 面板样式和浏览器脚本只在渲染网页时解压，接口请求不用展开它们。
+function packedSource(name, text) {
+	const packed = deflateRawSync(text, { level: 9 }).toString("base64");
+	return { contents: `import { inflateSync } from "fflate";
+		import { base64ToBytes, decodeUtf8 } from "./bytes.mjs";
+		export const ${name} = () => decodeUtf8(inflateSync(base64ToBytes("${packed}")));` };
+}
+
 const panelSource = {
 	name: "panel-source",
 	setup(build) {
+		build.onLoad({ filter: /[/\\]web-style\.mjs$/ }, () => packedSource("panelStyle", STYLE));
 		build.onLoad({ filter: /[/\\]web-client\.mjs$/ }, async () => {
 			const { code } = await transform(client.toString(), { target: "es2022", minify: true, legalComments: "none" });
-			const packed = deflateRawSync(code, { level: 9 }).toString("base64");
-			return { contents: `import { inflateSync } from "fflate";
-				import { base64ToBytes, decodeUtf8 } from "./bytes.mjs";
-				export const clientSource = () => decodeUtf8(inflateSync(base64ToBytes("${packed}")));` };
+			return packedSource("clientSource", code);
 		});
 	},
 };

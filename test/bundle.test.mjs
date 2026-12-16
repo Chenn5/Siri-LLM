@@ -86,12 +86,12 @@ test("请求脚本（打包后）：追问发往带会话号的地址，取回�
 	assert.deepEqual(up.requests[1].body.messages.slice(1), [{ role: "user", content: "你好" }, { role: "assistant", content: "第1次回答" }, { role: "user", content: "你是什么模型" }]);
 });
 
-test("请求脚本（打包后）：配置有问题时显示原因；看不懂的请求原样放行", async () => {
+test("请求脚本（打包后）：配置有问题时显示原因；主动关闭保护后看不懂的请求原样放行", async () => {
 	const surge = createSurge();
 	const out = await runBundle("SiriZhiLian.request.js", { surge, body: ask, argument: argString({ Provider: "claude" }) });
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "还没配置好\n原因：Claude 的密钥（ClaudeKey）没填。\n处理：请在 Surge 的模块参数里补上。");
 	// 沙盒里创建的对象原型不同，deepEqual 会误报，所以比较序列化结果
-	const passThrough = await runBundle("SiriZhiLian.request.js", { surge, body: { hello: 1 }, argument: argString({ Provider: "grok", GrokKey: "k" }) });
+	const passThrough = await runBundle("SiriZhiLian.request.js", { surge, body: { hello: 1 }, argument: argString({ Provider: "grok", GrokKey: "k", BlockFallback: "0" }) });
 	assert.equal(JSON.stringify(passThrough), "{}");
 	assert.equal(surge.notifications.length, 1, "配置有问题显示在 Siri 里不弹通知；放行才弹一条");
 	assert.equal(surge.notifications[0].title, "Siri 智联");
@@ -297,6 +297,27 @@ test("密钥不会出现在任何日志里（五个脚本、日志开到最详�
 	assert.ok(logs.length >= 4, "日志级别 ALL 时应该有日志输出");
 	assert.ok(!logs.join("\n").includes("1234567890abcdef"), "日志里出现了密钥的一部分");
 	assert.ok(!logs.join("\n").includes("SECRET"), "日志里出现了密钥的一部分");
+});
+
+test("打包脚本在 ALL 下隐藏原问题、错误回显和来源参数，保留状态码与阶段", async t => {
+	const secret = "sk-my-test-secret";
+	const question = "查私密号码";
+	const sensitive = question + " " + secret + " resp_example Authorization: Bearer test-token\nCookie: cookie-secret\ndata:image/png;base64,QUJDRA==";
+	const source = { url: "https://user:pw@example.org/report?id=hidden-id#frag", title: question + " resp_example" };
+	const up = await startUpstream((req, res) => {
+		if (up.requests.length === 1) return reply(res, { error: { message: sensitive } }, 422);
+		reply(res, { output: [{ type: "web_search_call", status: "completed", action: { sources: [source] } }, { type: "message", content: [{ type: "output_text", text: "完成" }] }] });
+	});
+	t.after(() => up.close());
+	const surge = createSurge();
+	const logs = [];
+	const argument = argString({ Provider: "relay", RelayURL: up.url + "/v1", RelayFormat: "responses", RelayKey: secret, RelayModel: "m", LogLevel: "ALL" });
+	for (let n = 0; n < 2; n++) await runBundle("SiriZhiLian.request.js", { surge, argument, logs, body: siriBody([{ type: "text", text: question }]) });
+	const state = JSON.parse(surge.store.get("SiriZhiLian"));
+	assert.equal(state.history[1].error, "上游返回 422");
+	assert.equal(state.history[0].sources[0].url, "https://example.org/report");
+	assert.match(logs.join("\n"), /1 条消息/);
+	assert.doesNotMatch(JSON.stringify([logs, state, surge.store.get("SiriZhiLianStages")]), /查私密号码|my-test-secret|resp_example|test-token|cookie-secret|QUJDRA|user:pw|hidden-id|frag/);
 });
 
 test("请求脚本（打包后）：写作工具的「撰写」请求按 {body, refinements} 返回，状态里标明是创作", async t => {

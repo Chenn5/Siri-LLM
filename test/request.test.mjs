@@ -190,18 +190,18 @@ test("模型返回空内容：显示提示并记为失败", async t => {
 	assert.equal(state().last.ok, false);
 });
 
-test("看不懂的请求（不是 JSON / 没有消息 / 没有请求体）原样放行，不调用模型，并弹一条通知", async () => {
+test("关闭异常回退保护后，看不懂的请求（不是 JSON / 没有消息 / 没有请求体）原样放行，不调用模型，并弹一条通知", async () => {
 	surge.reset();
 	const bodies = ["不是 JSON", JSON.stringify({ input: [] }), JSON.stringify({ hello: 1 }), undefined];
 	for (const [index, body] of bodies.entries()) {
-		const { out } = await trigger({ body, args: { Provider: "grok", GrokKey: "k" } });
+		const { out } = await trigger({ body, args: { Provider: "grok", GrokKey: "k", BlockFallback: "0" } });
 		assert.deepEqual(out, {});
 		assert.equal(surge.notifications.length, index + 1, "每放行一条请求，弹一条通知");
 	}
 	assert.equal(surge.calls.length, 0);
 	for (const note of surge.notifications) {
 		assert.deepEqual([note.title, note.subtitle], ["Siri 智联", "请求格式看不懂，已交给千问"]);
-		assert.equal(note.body, "这条请求不是预期的 Siri 对话，没有用你的模型。\n把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。");
+		assert.equal(note.body, "可在设置面板的「隐私保护」中开启「禁止异常回退」。");
 		assert.equal(note.options, undefined, "没有点击动作");
 	}
 	assert.ok(!JSON.stringify(surge.notifications).includes("不是 JSON"), "通知里不写请求的内容");
@@ -231,18 +231,35 @@ function breakStoreWrite(key, error) {
 	};
 }
 
-test("脚本自己出了意外：请求原样放行，弹通知说明原因（截短），详细情况在日志里", async t => {
+test("脚本执行异常默认本机终止，不泄露错误原文或重发给千问", async t => {
+	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
+	t.after(() => up.close());
+	surge.reset();
+	const restore = breakStoreWrite("SiriZhiLian", new Error("私人信息"));
+	try {
+		const { json } = await trigger({ args: relayArgs(up) });
+		assert.match(json.content, /脚本处理异常.*已在本机拦截/);
+		assert.doesNotMatch(json.content, /私人信息/);
+		assert.equal(surge.calls.length, 1);
+		assert.equal(surge.notifications.length, 0);
+		assert.match(surge.store.get("SiriZhiLianStages"), /已阻止异常回退/);
+	} finally {
+		restore();
+	}
+});
+
+test("关闭保护后脚本异常放行，通知不带异常原文", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
 	t.after(() => up.close());
 	surge.reset();
 	const restore = breakStoreWrite("SiriZhiLian", new Error(`存储写不进去${"。".repeat(200)}`));
 	try {
-		const { out } = await trigger({ args: relayArgs(up) });
+		const { out } = await trigger({ args: relayArgs(up, { BlockFallback: "0" }) });
 		assert.deepEqual(out, {}, "放行");
 		assert.equal(surge.notifications.length, 1);
 		const note = surge.notifications[0];
 		assert.deepEqual([note.title, note.subtitle], ["Siri 智联", "脚本出错，请求已交给千问"]);
-		assert.equal(note.body, `原因：存储写不进去${"。".repeat(80 - "存储写不进去".length)}\n详细情况看 Surge 的日志。`);
+		assert.equal(note.body, "原因：脚本处理异常\n详细情况看 Surge 的日志。");
 	} finally {
 		restore();
 	}
@@ -254,7 +271,7 @@ test("意外是 JSON 解析错误时，通知里不写原文（V8 的说明里�
 	surge.reset();
 	const restore = breakStoreWrite("SiriZhiLian", new SyntaxError(`Unexpected token '你', "你好，我的银行卡号" is not valid JSON`));
 	try {
-		const { out } = await trigger({ args: relayArgs(up) });
+		const { out } = await trigger({ args: relayArgs(up, { BlockFallback: "0" }) });
 		assert.deepEqual(out, {});
 		assert.equal(surge.notifications[0].body, "原因：数据格式有误\n详细情况看 Surge 的日志。");
 		assert.ok(!JSON.stringify(surge.notifications).includes("银行卡"));
@@ -288,13 +305,13 @@ test("通知发不出去（没有 $notification 或者它抛错）不影响放�
 	const original = globalThis.$notification;
 	try {
 		globalThis.$notification = undefined;
-		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out, {});
+		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k", BlockFallback: "0" } })).out, {});
 		globalThis.$notification = {
 			post() {
 				throw new Error("通知坏了");
 			},
 		};
-		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k" } })).out, {});
+		assert.deepEqual((await trigger({ body: "不是 JSON", args: { Provider: "grok", GrokKey: "k", BlockFallback: "0" } })).out, {});
 	} finally {
 		globalThis.$notification = original;
 	}

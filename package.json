@@ -1,6 +1,6 @@
 {
 	"name": "siri-zhilian",
-	"version": "2.5.0",
+	"version": "2.6.0",
 	"scriptCommit": "76c6d09178603abd55f4dedac4662c17da99c464",
 	"private": true,
 	"description": "Surge / Loon / Quantumult X / Stash 通用：把 Siri 的通用问答改用你自己的大模型（Grok / Claude / GPT / Gemini / DeepSeek / OpenAI 兼容中转）",

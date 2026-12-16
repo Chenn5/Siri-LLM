@@ -56,7 +56,8 @@ test("notify：$notification.post 抛错时不往外抛，只记一条警告（�
 	try {
 		const logs = captureLogs(() => assert.doesNotThrow(() => notify("标题", "副标题", "正文")));
 		assert.ok(logs.some(line => line.includes("[WARN]")), "用 [WARN] 这样的纯文字等级");
-		assert.ok(logs.join("\n").includes("通知没发出去：没有通知权限"));
+		assert.match(logs.join("\n"), /通知没发出去/);
+		assert.doesNotMatch(logs.join("\n"), /没有通知权限/);
 	} finally {
 		globalThis.$notification = original;
 	}
@@ -72,7 +73,8 @@ test("notify：抛出的不是 Error（比如字符串）也能记下来", () =>
 	setLogLevel("WARN");
 	try {
 		const logs = captureLogs(() => notify("标题", "副标题", "正文"));
-		assert.ok(logs.join("\n").includes("通知没发出去：权限被拒绝"));
+		assert.match(logs.join("\n"), /通知没发出去/);
+		assert.doesNotMatch(logs.join("\n"), /权限被拒绝/);
 	} finally {
 		globalThis.$notification = original;
 	}

@@ -1,5 +1,6 @@
 import { $app, Console, done } from "./deps.mjs";
 import { forward } from "./forward.mjs";
+import { redact } from "./privacy.mjs";
 
 const RANK = { OFF: 0, ERROR: 1, WARN: 2, INFO: 3, DEBUG: 4, ALL: 5 };
 
@@ -11,7 +12,7 @@ const RANK = { OFF: 0, ERROR: 1, WARN: 2, INFO: 3, DEBUG: 4, ALL: 5 };
  * @param {unknown[]} parts 日志内容
  */
 const write = (level, parts) => {
-	if (RANK[Console.logLevel] >= RANK[level]) Console.log(`[${level}]`, ...parts);
+	if (RANK[Console.logLevel] >= RANK[level]) Console.log(`[${level}]`, ...parts.map(redact));
 };
 
 /** 不带 emoji 的日志函数，等级由模块参数 LogLevel 决定 */

@@ -1,6 +1,5 @@
 import { USER_AGENT } from "./constants.mjs";
 import { fetch } from "./deps.mjs";
-import { failureText } from "./llm.mjs";
 import { log } from "./log.mjs";
 import { readState, saveBalance } from "./state.mjs";
 
@@ -96,8 +95,8 @@ export async function getBalance(cfg, { force = false, timeout = 5 } = {}) {
 		if (!text) throw new Error("返回里没有余额");
 		saveBalance({ id, text });
 		return text;
-	} catch (error) {
-		log.warn(`查询余额失败：${failureText(error)}`);
+	} catch {
+		log.warn("查询余额失败");
 		return cached?.text;
 	}
 }

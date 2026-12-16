@@ -103,6 +103,8 @@ const RULES = {
 		return ["openai", "responses", "anthropic", "claude"].includes(text) ? ok(text === "claude" ? "anthropic" : text) : fail("中转接口请选择 OpenAI、Responses 或 Claude。");
 	},
 	WebSearch: webSearchMode,
+	BlockFallback: toggle,
+	CloudImages: toggle,
 	ImageProvider: raw => {
 		if (!raw.trim()) return ok("");
 		const name = resolveProviderName(raw);

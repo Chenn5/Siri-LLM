@@ -40,6 +40,23 @@ test("readState：没有数据、数据不是对象时给空对象", () => {
 	}
 });
 
+test("旧日志在面板读取时脱敏，后续保存不会把敏感信息写回", () => {
+	surge.reset();
+	const item = {
+		error: "上游返回 403：私人问题、普通密钥",
+		warning: "Authorization: Bearer some-value\nCookie: session=private\nsk-my-long-key resp_1 data:image/png;base64,QUJDRA==",
+		sources: [{ title: "报告", url: "https://example.org/report?token=abc#secret" }],
+	};
+	surge.store.set("SiriZhiLian", JSON.stringify({ last: item, test: item, history: [item] }));
+	const old = readState();
+	assert.equal(old.last.error, "上游返回 403：访问被拒绝");
+	assert.equal(old.history[0].sources[0].url, "https://example.org/report");
+	recordPass("vision");
+	for (const text of [JSON.stringify(old), surge.store.get("SiriZhiLian")]) {
+		assert.doesNotMatch(text, /私人问题|普通密钥|some-value|private|my-long-key|resp_1|QUJDRA|token=|secret/);
+	}
+});
+
 test("recordRequest：累加成功和失败次数，记下最近一次（错误说明最多 200 字）", () => {
 	surge.reset();
 	recordRequest({ ok: true, kind: "text", ms: 10, chars: 5 });

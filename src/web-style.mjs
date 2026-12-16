@@ -302,3 +302,5 @@ html.theme-minimal{--bg:#f2f2f7;--appbar-bg:rgba(242,242,247,.9);--tabbar-bg:rgb
 @media (forced-colors:active){.card,.tabs,.savebar,.sheet,.dialog,.notice,.btn,.pill,.badge{border:1px solid CanvasText;-webkit-backdrop-filter:none;backdrop-filter:none}.card::before,.tabs::before,.savebar::before,.sheet::before,.dialog::before,.notice::before{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
+
+export const panelStyle = () => STYLE;

@@ -111,9 +111,9 @@ export async function runPanel() {
 		if (cfg.ok && button) recordTest(await testModel(cfg, { timeout: Math.min(cfg.timeout, TEST_TIMEOUT) }));
 		const balance = cfg.ok ? await getBalance(cfg, { force: button }) : undefined;
 		complete(renderPanel(cfg, readState(), balance));
-	} catch (error) {
-		log.error(error?.message ?? error);
-		complete({ title: DISPLAY_NAME, content: `面板出错了：${error?.message ?? error}`, style: "error" });
+	} catch {
+		log.error("面板处理异常");
+		complete({ title: DISPLAY_NAME, content: "面板处理异常，请重新打开。", style: "error" });
 	}
 }
 

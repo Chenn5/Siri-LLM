@@ -55,7 +55,7 @@ export function renderModule({ version, date, scriptBase = "", requestLimit = -1
 	});
 	return [
 		`#!name = ${displayName}`,
-		screen ? "#!desc = 截图版通过 Responses 在服务商处保存图片会话。重新唤起 Siri 后，说「问千问，刚才那张图……」继续追问。历史输入可能计费。每次图片合计最多 18 MB。与智联主版共用面板设置，只启用一个版本。"
+		screen ? "#!desc = 截图版默认通过 Responses 在服务商处保存图片会话。可在面板「设置」里关闭存储或请求删除。重新唤起 Siri 后，说「问千问，刚才那张图……」继续追问。历史输入可能计费。每次图片合计最多 18 MB。与智联主版共用面板设置，只启用一个版本。"
 			: `#!desc = ${WHAT}\\n${MODELS}\\n密钥和模型名可以在模块参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。\\n状态看 Surge 的面板。`,
 		`#!author = ${AUTHOR}`,
 		"#!category = AI",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
+import { trackResponse } from "../src/cloud.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "../src/compose.mjs";
 import { defaultSystemPrompt } from "../src/config.mjs";
 import { FEATURES, describeFeatures } from "../src/features.mjs";
@@ -12,7 +13,7 @@ import { readStages, startStages } from "../src/stages.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
 import { DEFAULT_VISION_PROMPT } from "../src/vision.mjs";
 import { client } from "../src/web-client.mjs";
-import { fakePng, penguinGif, startFakeProvider } from "./helpers.mjs";
+import { fakePng, penguinGif, reply, startFakeProvider, startUpstream } from "./helpers.mjs";
 import { openPanel } from "./panel-harness.mjs";
 import { createDocument, runClient } from "./fake-dom.mjs";
 
@@ -832,6 +833,50 @@ test("接管：点开关只改草稿（栏里多一项）；再点回去就不�
 
 // ---------- 设置页 ----------
 
+test("隐私保护开关默认启用，确认才删除，批量处理多轮和多组并保留失败项", async t => {
+	const up = await startUpstream((req, res) => {
+		const id = req.url.split("/").at(-1);
+		if (id === "resp_1") return reply(res, {}, 405);
+		if (id === "resp_2") return reply(res, "", 204);
+		reply(res, { id, deleted: true });
+	});
+	t.after(() => up.close());
+	const args = { ...RELAY, RelayURL: up.url + "/v1", RelayFormat: "responses" };
+	const panel = await openPanel({ args, seed() {
+		const cfg = { provider: "relay", baseURL: args.RelayURL, model: "m1", label: "中转" };
+		for (let i = 1; i <= 6; i++) trackResponse(cfg, i < 6 ? "first" : "second", "resp_" + i, i);
+		trackResponse({ ...cfg, baseURL: "https://example.org/v1" }, "other", "resp_other", 0);
+	} });
+	panel.go("设置");
+	for (const name of ["禁止异常回退", "云端图片存储"]) {
+		assert.equal(panel.switchOf(name).getAttribute("aria-checked"), "true");
+		panel.switchOf(name).click();
+	}
+	assert.equal(readSettings().CloudImages, undefined);
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { BlockFallback: "0", CloudImages: "0" });
+	const title = "云端图片记录";
+	panel.cardButton(title, "查看记录").click();
+	await panel.settle();
+	assert.match(panel.section(title).textContent, /3 个会话 · 7 条响应/);
+	assert.doesNotMatch(panel.section(title).textContent, /resp_|example.org/);
+	panel.cardButton(title, "删除").click();
+	assert.match(panel.dialog().textContent, /1 个会话中的 1 条/);
+	panel.answer("取消");
+	await panel.settle();
+	assert.equal(up.requests.length, 0);
+	panel.cardButton(title, "清空当前服务商记录").click();
+	assert.match(panel.dialog().textContent, /2 个会话中的 6 条/);
+	panel.answer("确认删除");
+	await panel.settle();
+	assert.match(panel.section(title).textContent, /删除成功 4 · 失败 1 · 未确认 1/);
+	assert.match(panel.section(title).textContent, /2 个会话 · 3 条响应/);
+	assert.deepEqual(up.requests.map(r => r.url), [6, 5, 4, 3, 2, 1].map(i => "/v1/responses/resp_" + i));
+	assert.doesNotMatch(JSON.stringify(panel.wire), /resp_|first|second|other/);
+	assert.deepEqual(surge.blocked, []);
+});
+
 test("通用设置：日志等级默认显示「警告（默认）」，选项保存的是英文等级；等待秒数、账号名有默认提示", async () => {
 	const panel = await openPanel({ args: { ...GROK, LogLevel: "" } });
 	assert.equal(panel.value("通用", "日志等级"), "警告（默认）");
@@ -936,7 +981,7 @@ test("关于：开发版（没打包时没有版本号）；说明接管的请�
 	const panel = await openPanel({ args: GROK });
 	assert.equal(panel.value("关于", "版本"), "开发版");
 	assert.equal(panel.value("关于", "运行位置"), "你的手机（Surge 本地）");
-	assert.match(panel.section("关于").querySelector(".foot").textContent, /接管的请求在手机本地处理，不会发给千问。\n只有你选的模型服务商会收到问题。/);
+	assert.match(panel.section("关于").querySelector(".foot").textContent, /脚本在手机上运行，将接管的问题发给你选择的模型服务商。/);
 });
 
 // ---------- 换页、过期、连不上 ----------
@@ -946,8 +991,8 @@ test("换页：草稿不会丢，标题和高亮的标签跟着变；只画当�
 	panel.type(panel.input("通用", "最多等待（秒）"), "90");
 	assert.equal(panel.page(), "设置");
 	assert.equal(panel.app.querySelector("h1").textContent, "设置");
-	assert.deepEqual(panel.titles(), ["通用", "维护", "关于"]);
-	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 3);
+	assert.deepEqual(panel.titles(), ["隐私保护", "云端图片记录", "通用", "维护", "关于"]);
+	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 5);
 
 	panel.go("模型");
 	assert.equal(panel.page(), "模型");

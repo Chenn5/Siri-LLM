@@ -14,7 +14,7 @@ const text = renderStash({ version: "1.2.3", date: "2026-11-05 03:12:00", script
 const doc = parseYaml(text);
 const declared = doc.arguments;
 const names = ARGUMENTS.map(({ name }) => name);
-const SWITCHES = ["EnableChat", "EnableCompose", "EnableVision", "EnableAccount"];
+const SWITCHES = ["EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "BlockFallback", "CloudImages"];
 const SELECTS = ["Provider", "OpenAIFormat", "RelayFormat", "WebSearch", "ImageFormat", "ImageQuality", "LogLevel"];
 const ALLOWED = {
 	input: ["type", "title", "description", "default", "required", "value-type", "min-length", "max-length", "minimum", "maximum"],
@@ -28,7 +28,7 @@ test("arguments：版本固定 1，参数名和顺序同参数表，名字合规
 	for (const name of names) assert.match(name, /^[A-Za-z][A-Za-z0-9_]{0,63}$/);
 });
 
-test("arguments：类型——四个接管开关是 switch，三个固定选项的是 select，其余是 input；只用文档里有的字段，title 取说明第一行", () => {
+test("arguments：类型——接管与隐私开关是 switch，固定选项是 select，其余是 input；只用文档里有的字段，title 取说明第一行", () => {
 	for (const { name, desc } of ARGUMENTS) {
 		const item = declared[name];
 		const kind = SWITCHES.includes(name) ? "switch" : SELECTS.includes(name) ? "select" : "input";

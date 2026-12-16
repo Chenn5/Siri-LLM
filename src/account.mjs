@@ -63,12 +63,14 @@ export function describeAccount(cfg, balance) {
 
 /**
  * http-request 脚本入口：拦下 Siri 设置页取账号信息的请求，把账号名换成当前的模型名和余额。
- * 不会请求千问；出任何问题都原样放行。
+ * 接管开启时，脚本异常默认返回本机错误。
  * @returns {Promise<void>} `$done` 被调用后结束
  */
 export async function run() {
+	let block = true;
 	try {
 		const args = loadArgs();
+		block = args.BlockFallback !== "0";
 		setLogLevel(args.LogLevel);
 		if (!isEnabled(args, "account")) {
 			log.info("设置页账号名已在设置里关闭，原样放行");
@@ -76,10 +78,10 @@ export async function run() {
 		}
 		const cfg = resolveConfig(args);
 		const name = describeAccount(cfg, cfg.ok ? await getBalance(cfg) : undefined);
-		log.info(`账号信息：${name}`);
+		log.info("已生成本机账号信息");
 		complete({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify({ id: accountId(globalThis.$request?.headers), name }) } });
-	} catch (error) {
-		log.error(error?.message ?? error);
-		complete({});
+	} catch {
+		log.error("无法生成本机账号信息");
+		complete(block ? { response: { status: 500, body: "{}" } } : {});
 	}
 }

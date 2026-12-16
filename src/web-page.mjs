@@ -4,7 +4,7 @@ import { clientSource } from "./web-client.mjs";
 import { panelPost } from "./web-post.mjs";
 import { glass } from "./web-glass.mjs";
 import { FAVICON_DARK, FAVICON_LIGHT } from "./web-icon.mjs";
-import { STYLE } from "./web-style.mjs";
+import { panelStyle } from "./web-style.mjs";
 
 /**
  * 把文字放进网页前先转义，免得里面的 < > & " ' 被当成网页代码。
@@ -58,7 +58,7 @@ const shell = ({ nonce, body, script = "" }) => `<!doctype html>
 <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="${FAVICON_DARK}">
 <link rel="apple-touch-icon" href="${FAVICON_LIGHT}">
 <title>${DISPLAY_NAME}</title>
-<style nonce="${nonce}">${STYLE}</style>
+<style nonce="${nonce}">${panelStyle()}</style>
 </head>
 <body>
 ${body}

@@ -1,5 +1,6 @@
 import { secondsLeft } from "./budget.mjs";
 import { byteView, parseImageJSON } from "./bytes.mjs";
+import { cloudRoom, startCloud } from "./cloud.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { DISPLAY_NAME, MAX_INPUT_IMAGE_BYTES } from "./constants.mjs";
@@ -14,7 +15,7 @@ import { encodeScreenReply, parseScreenRequest } from "./screen.mjs";
 import { forgetCloud, recallSession, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { startStages } from "./stages.mjs";
-import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
+import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, detectRequest, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
 import { recordPass, recordRequest } from "./state.mjs";
 import { noVisionText, visionSummary } from "./vision.mjs";
 import { sourceLine } from "./web-search.mjs";
@@ -35,13 +36,14 @@ const imageHint = error => (imageRejected(error) ? "提示：这个模型可能�
 /** 日志里怎么称呼这一类请求 */
 const ACTION = { chat: "对话", compose: "创作", vision: "视觉" };
 
-/**
- * 通知里能写的出错原因。通知可能显示在锁屏上，所以不写请求的内容：
- * JSON 解析错误的说明里会带上一段原文，只说「数据格式有误」；其余的截短。
- * @param {unknown} error 捕获到的错误
- * @returns {string} 一句话
- */
-const safeReason = error => (error instanceof SyntaxError ? "数据格式有误" : reasonOf(error).slice(0, 80));
+/** 异常时只用固定文字构造本机回复，不读取会话或请求内容。 */
+function blocked(reason, binary, stage) {
+	stage("已阻止异常回退", { end: "失败" });
+	log.warn(reason, "已阻止异常回退");
+	const text = reason + "，已在本机拦截，未转发给千问。";
+	const body = buildSiriBody({ text, continueUrl: FALLBACK_SITE, summary: "请求已拦截" });
+	return { response: { status: 200, headers: SSE_HEADERS, body: binary ? encodeScreenReply(body) : body } };
+}
 
 /**
  * 这条请求没有用上你的模型、原样交给了千问：弹一条通知告诉你。
@@ -61,10 +63,10 @@ function readRequest(raw, headers, level) {
 	try {
 		const photos = raw instanceof Uint8Array ? new Map() : null;
 		const body = photos ? parseScreenRequest(raw, photos) : typeof raw === "string" ? parseImageJSON(raw) : raw;
-		if (level === "DEBUG" || level === "ALL") log.debug("Siri 请求结构：", JSON.stringify(describeShape(body)));
 		const format = { ...detectRequest(body), feature: identifyFeature(headerOf(headers, "user-agent"), body) };
 		// 只有 Siri 的话是语音转写出来的，才需要去掉「问千问」这类唤起说法；写作工具里是打字输入的要求，视觉智能是照片
 		const messages = parseSiriRequest(body, { clean: format.feature === "chat" });
+		if (level === "DEBUG" || level === "ALL") log.debug(`Siri 请求结构：${ACTION[format.feature]} · ${messages.length} 条消息`);
 		if (photos?.size) {
 			for (const message of messages) for (const part of message.parts) {
 				if (part.type === "image" && photos.has(part.data)) part.data = photos.get(part.data);
@@ -204,7 +206,7 @@ async function converse(cfg, messages, started) {
 function cloudLink(cfg, reply, drawn) {
 	if (!cfg.cloud || !reply.responseId || reply.toolCalls.some(call => !call.callId)) return;
 	const { provider, baseURL, model } = cfg;
-	const link = { provider, baseURL, model, id: reply.responseId };
+	const link = { provider, baseURL, model, id: reply.responseId, group: cfg.cloud.group };
 	if (reply.toolCalls.length) {
 		link.outputs = reply.toolCalls.map(call => ({
 			type: "function_call_output",
@@ -283,12 +285,14 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
 
 /**
  * http-request 脚本入口：拦下 Siri 发往千问的请求，改调你配置的模型，再按千问的格式把结果交给 Siri。
- * 任何环节出错都保证只调用一次 `$done`：看不懂的请求原样放行（同时弹一条通知），其余错误显示在 Siri 的回答里。
+ * 未识别或执行异常的请求默认在本机终止。用户主动关闭接管的功能继续放行。
  * @returns {Promise<void>} `$done` 被调用后结束
  */
 export async function run() {
 	const stage = startStages("Siri");
 	let finished = false;
+	let block = true;
+	let bytesIn;
 	const finish = payload => {
 		if (finished) return;
 		finished = true;
@@ -297,15 +301,17 @@ export async function run() {
 	try {
 		stage("解析请求");
 		const args = loadArgs();
+		block = args.BlockFallback !== "0";
 		setLogLevel(args.LogLevel);
 		const raw = globalThis.$request?.body;
-		const bytesIn = byteView(raw);
+		bytesIn = byteView(raw);
 		if (bytesIn) stage("读取请求字节", { bytes: bytesIn.byteLength });
 		const request = readRequest(bytesIn ?? raw, globalThis.$request?.headers, args.LogLevel);
 		if (!request) {
+			if (block) return finish(blocked("无法识别请求格式", bytesIn, stage));
 			stage("未识别请求", { end: "放行" });
 			log.warn("请求体不是预期的 Siri 格式，已原样放行");
-			notifyPassThrough("请求格式看不懂，已交给千问", lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。"));
+			notifyPassThrough("请求格式看不懂，已交给千问", "可在设置面板的「隐私保护」中开启「禁止异常回退」。");
 			return finish({});
 		}
 
@@ -319,15 +325,26 @@ export async function run() {
 		const cfg = { ...resolveConfig(args), stage };
 		const screen = args.ScreenCloud === "1";
 		const screenChat = screen && mode !== "compose" && feature !== "compose";
-		const canStore = screenChat && cfg.vision && cfg.format === "responses"
+		const storageOff = args.CloudImages === "0";
+		if (storageOff && cfg.format === "responses" && cfg.body) {
+			cfg.body = { ...cfg.body, store: false };
+			delete cfg.body.conversation;
+			delete cfg.body.previous_response_id;
+		}
+		const canStore = !storageOff && screenChat && cfg.vision && cfg.format === "responses"
 			&& cfg.body?.store !== false && !cfg.body?.conversation && !cfg.body?.previous_response_id;
 		const { session, messages, input, previous, from, missingImage, expired } = openSession(globalThis.$request?.url, request, cfg, screen, canStore);
 		const bytes = inputImageBytes(previous ? input : request.messages);
 		stage(bytes ? "收到图片" : "收到文字", { kind: ACTION[feature], bytes: bytes || undefined });
 		const started = Date.now();
+		const wantsCloud = canStore && !!(previous || bytes);
+		const full = wantsCloud && bytes <= MAX_INPUT_IMAGE_BYTES && !cloudRoom();
 		let outcome;
 		if (!cfg.ok) {
 			outcome = { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
+		} else if (storageOff && screenChat && asksAboutLastImage(request.messages)) {
+			stage("云端图片存储已关闭");
+			outcome = failure(cfg, "云端图片存储已关闭，请重新发送图片。");
 		} else if (expired && !bytes) {
 			forgetCloud(from || session.id);
 			stage("云端追问标识已过期");
@@ -337,14 +354,22 @@ export async function run() {
 			outcome = failure(cfg, "当前模型没有可接回的图片会话，请重新发送图片。");
 		} else if (bytes > MAX_INPUT_IMAGE_BYTES) {
 			outcome = failure(cfg, `本次图片合计超过 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB，请压缩图片或分次发送。`);
+		} else if (full && !bytes) {
+			stage("云端图片记录已满或无法读取");
+			outcome = failure(cfg, "请在设置里清理云端图片记录，或关闭云端图片存储后重新发图。");
 		} else {
-			if (canStore && (previous || bytes)) {
-				cfg.cloud = { sessionId: from || session.id, previous };
+			if (full) {
+				stage("云端图片记录已满或无法读取");
+				cfg.body = { ...cfg.body, store: false };
+			} else if (wantsCloud) {
+				cfg.cloud = startCloud(cfg, from || session.id, previous);
 				stage(previous ? "云端图片追问" : "请求保存图片会话");
 			} else if (screen && bytes && mode !== "compose") stage("当前配置未启用云端图片追问");
 			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, input, started);
+			if (full) outcome.warning = lines(outcome.warning, "云端记录已满或无法读取，本次仅识图。请在设置里清理记录。");
 		}
 		const ms = Date.now() - started;
+		if (cfg.cloud?.untracked) outcome.warning = lines(outcome.warning, "本机未能记录本轮响应，可能无法从面板删除。");
 
 		if (outcome.ok) {
 			if (from) stage("已接回上次图片会话");
@@ -367,14 +392,16 @@ export async function run() {
 		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
 		const responseBody = bytesIn ? encodeScreenReply(body) : body;
 		const trace = stage(outcome.ok ? "回复已打包" : "错误提示已打包", { end: outcome.ok ? "完成" : "失败" });
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources }, trace);
-		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
+		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources }, trace, outcome.sources && userText(request.messages));
+		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : "失败"} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 		finish({ response: { status: 200, headers: SSE_HEADERS, body: responseBody } });
 	} catch (error) {
+		if (finished) return;
 		stage("脚本异常", { end: "失败" });
-		log.error(reasonOf(error));
-		// 已经交出响应之后才出的错，请求并没有放行，不用通知
-		if (!finished) notifyPassThrough("脚本出错，请求已交给千问", lines(`原因：${safeReason(error)}`, `详细情况看 ${APP} 的日志。`));
+		log.error("脚本处理异常");
+		if (block) return finish(blocked("脚本处理异常", bytesIn, stage));
+		const reason = error instanceof SyntaxError ? "数据格式有误" : "脚本处理异常";
+		notifyPassThrough("脚本出错，请求已交给千问", lines(`原因：${reason}`, `详细情况看 ${APP} 的日志。`));
 		finish({});
 	}
 }

@@ -1,4 +1,5 @@
 import { randomHex } from "./bytes.mjs";
+import { trackResponse } from "./cloud.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { log } from "./log.mjs";
@@ -19,9 +20,14 @@ export const KEEP_CHARS = 24_000;
 export const KEEP_PHOTO_CHARS = 2_400_000;
 
 /** 读出所有已存的对话 { 会话号: { t: 最后一次回答的时间, messages } }；没有或坏了都当作空 */
-function readSessions() {
+export function readSessions() {
 	const sessions = Storage.getItem(KEY, {});
-	return sessions && typeof sessions === "object" && !Array.isArray(sessions) ? sessions : {};
+	if (!sessions || typeof sessions !== "object" || Array.isArray(sessions)) return {};
+	for (const entry of Object.values(sessions)) {
+		const cloud = entry?.cloud;
+		if (cloud?.id && cloud.baseURL && !cloud.group) cloud.group = trackResponse(cloud, null, cloud.id, entry.t);
+	}
+	return sessions;
 }
 
 const charsOf = messages => messages.reduce((sum, message) => sum + message.parts.reduce((count, part) => count + (part.text?.length ?? 0), 0), 0);
@@ -112,13 +118,13 @@ export function recallSession(id, now = Date.now(), photos = true, resumeImage =
 	return { messages, cloud: entry.cloud };
 }
 
-/** 响应失效时断开当前关联，面板更换凭证时断开所有关联。保留文字与过期时间。 */
-export function forgetCloud(id) {
+/** 失效时断开当前关联，删除时断开同组关联，关闭存储或换密钥时断开全部关联。 */
+export function forgetCloud(id, group) {
 	const sessions = readSessions();
-	const entries = id ? [sessions[id]] : Object.values(sessions);
+	const entries = id ? [sessions[id]] : Object.values(sessions).filter(entry => !group || entry?.cloud?.group === group);
 	if (!entries.some(entry => entry?.cloud)) return;
 	for (const entry of entries) if (entry?.cloud) delete entry.cloud;
-	Storage.setItem(KEY, sessions);
+	if (Storage.setItem(KEY, sessions) === false) throw new Error("未能解除本机图片会话关联。");
 }
 
 /** 仅在面板主动回看时读取最近一段会话的末条回答，无需恢复照片。 */
@@ -159,8 +165,8 @@ export function rememberConversation(id, messages, now = Date.now(), cloud, sele
 			save(thinPhotos(entries, 0), previous);
 		}
 		return true;
-	} catch (error) {
-		log.warn(`没能存下这段对话，追问时模型会看不到前文：${error?.message ?? error}`);
+	} catch {
+		log.warn("没能存下这段对话，追问时模型会看不到前文。");
 		return false;
 	}
 }

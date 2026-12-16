@@ -818,6 +818,70 @@ export function client(boot, post) {
 
 	// ---------- 设置页 ----------
 
+	const privacyCard = () => {
+		const toggle = (name, title) => row(label(title), switchControl(val(name) !== "0", title, on => {
+			edit(name, on ? "1" : "0");
+			renderOne("privacy");
+		}));
+		return group("隐私保护", [toggle("BlockFallback", "禁止异常回退"), toggle("CloudImages", "云端图片存储")],
+			"接管时，禁止将无法解析或处理异常的请求转给千问。代理断开或手动关闭接管时无法保护。\n截图版通过 Responses 保存图片会话，支持跨会话追问。关闭后仍会发图识别，停用云端追问，已有记录需单独删除。");
+	};
+
+	async function loadCloud() {
+		ui.cloudBusy = true;
+		renderOne("cloud");
+		const result = await api("cloud-list");
+		ui.cloudBusy = false;
+		ui.cloud = result.rows;
+		if (!result.ok) toast(result.error, "bad");
+		renderOne("cloud");
+	}
+
+	async function removeCloud(rows) {
+		if (Object.keys(draft).length) return toast("请先保存或放弃修改。", "bad");
+		const total = rows.reduce((n, r) => n + r.count, 0);
+		if (!(await ask("删除云端图片记录", "将断开所选图片追问，并向当前服务商请求删除 " + rows.length + " 个会话中的 " + total + " 条已知响应。删除后无法恢复。", { confirm: "确认删除", danger: true }))) return;
+		ui.cloudBusy = true;
+		let deleted = 0, failed = 0, unknown = 0, error = "";
+		outer: for (const r of rows) {
+			let end = r.count;
+			while (end) {
+				ui.cloudNote = "正在删除，请保持页面打开…" + (deleted + failed + unknown) + "/" + total;
+				renderOne("cloud");
+				const part = await api("cloud-delete", { group: r.group, end });
+				if (part.ok) {
+					deleted += part.deleted;
+					failed += part.failed;
+					unknown += part.unknown;
+					end = part.next;
+				}
+				if (!part.ok || part.error) {
+					error = part.error;
+					break outer;
+				}
+			}
+		}
+		ui.cloudNote = "删除成功 " + deleted + " · 失败 " + failed + " · 未确认 " + (total - deleted - failed) + (error ? "\n" + error : "");
+		if (view) await loadCloud();
+	}
+
+	const cloudCard = () => {
+		const rows = ui.cloud;
+		const available = rows?.filter(r => r.available) || [];
+		const del = (text, selected) => button({ text, small: true, danger: true, disabled: ui.cloudBusy, onclick: () => removeCloud(selected) });
+		return card(
+			{ title: "云端图片记录", action: button({ text: rows ? "刷新" : "查看记录", small: true, disabled: ui.cloudBusy, onclick: loadCloud }) },
+			ui.cloudNote ? foot(ui.cloudNote) : null,
+			rows ? staticRow("本机已记录", rows.length + " 个会话 · " + rows.reduce((n, r) => n + r.count, 0) + " 条响应") : null,
+			available.length ? actionRow(del("清空当前服务商记录", available)) : null,
+			rows ? list(rows.map(r => row(
+				grow(h("p", { class: "l1" }, r.label + SEP + r.model), h("p", { class: "l2" }, clockTime(r.t, true) + SEP + r.count + " 条响应" + (r.legacy ? " · 旧版" : ""))),
+				r.available ? del("删除", [r]) : badge("请切回原接口", "warn"),
+			))) : null,
+			foot("只列出本机保存了标识的响应，旧版记录可能不完整。仅向原服务商的 Responses 接口请求删除，失败或未确认的记录可重试。服务商的安全日志可能另行保留。"),
+		);
+	};
+
 	const generalCard = () => {
 		const levels = [
 			["OFF", "关闭"],
@@ -854,7 +918,7 @@ export function client(boot, post) {
 		);
 	};
 
-	const aboutCard = () => card({ title: "关于" }, list([staticRow("版本", view.version || "开发版"), staticRow("运行位置", "你的手机（" + tool + " 本地）")]), foot("接管的请求在手机本地处理，不会发给千问。\n只有你选的模型服务商会收到问题。"));
+	const aboutCard = () => card({ title: "关于" }, list([staticRow("版本", view.version || "开发版"), staticRow("运行位置", "你的手机（" + tool + " 本地）")]), foot("脚本在手机上运行，将接管的问题发给你选择的模型服务商。"));
 
 	// ---------- 外观 ----------
 
@@ -894,10 +958,10 @@ export function client(boot, post) {
 		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
-		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
+		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "privacy", "cloud", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, stages: stagesCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, stages: stagesCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, privacy: privacyCard, cloud: cloudCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {
@@ -1027,6 +1091,7 @@ export function client(boot, post) {
 			return toast(result.error, "bad");
 		}
 		view = result;
+		ui.cloud = ui.cloudNote = null;
 		draft = {};
 		ui.promptMode = {};
 		renderAll();
@@ -1104,6 +1169,7 @@ export function client(boot, post) {
 		const result = await api("copy-settings");
 		if (!result.ok) return toast(result.error, "bad");
 		view = result;
+		ui.cloud = ui.cloudNote = null;
 		ui.promptMode = {};
 		renderAll();
 		syncBar();
@@ -1124,6 +1190,7 @@ export function client(boot, post) {
 		const result = await api("reset");
 		if (!result.ok) return toast(result.error, "bad");
 		view = result;
+		ui.cloud = ui.cloudNote = null;
 		draft = {};
 		ui.promptMode = {};
 		renderAll();
@@ -1298,6 +1365,7 @@ export function client(boot, post) {
 			return;
 		}
 		view = result;
+		ui.cloud = ui.cloudNote = null;
 		renderAll();
 		syncBar();
 		refreshBalance();

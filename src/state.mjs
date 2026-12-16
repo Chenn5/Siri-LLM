@@ -2,6 +2,7 @@ import { base64ByteLength, bytesToBase64, decodeBase64Into } from "./bytes.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { APP } from "./platform.mjs";
+import { cleanRecord } from "./privacy.mjs";
 import { clearStages } from "./stages.mjs";
 
 /** 持久化键名：请求脚本写入，面板脚本读取（Surge 里不同脚本共享数据必须用同一个显式键名） */
@@ -25,7 +26,11 @@ export const KEEP_HISTORY = 20;
  */
 export function readState() {
 	const state = Storage.getItem(KEY, {});
-	return state && typeof state === "object" ? state : {};
+	if (!state || typeof state !== "object") return {};
+	if (state.last) state.last = cleanRecord(state.last);
+	if (state.test) state.test = cleanRecord(state.test);
+	if (Array.isArray(state.history)) state.history = state.history.map(entry => cleanRecord(entry));
+	return state;
 }
 
 /**
@@ -48,10 +53,11 @@ const pushHistory = (history, entry) => [entry, ...(Array.isArray(history) ? his
  * 记录一次请求的结果，并累加成功 / 失败次数。
  * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string,warning?:string,search?:string,sources?:object[]}} result 本次结果
  * @param {object} [trace] 最近一次已结束的对话阶段，只随 last 保存一份
+ * @param {string} [question] 用于移除来源标题回显的问题，不写入记录
  */
-export function recordRequest(result, trace) {
+export function recordRequest(result, trace, question) {
 	const state = readState();
-	const entry = { ...result, ...(trace?.version && { version: trace.version }), t: Date.now(), error: result.error?.slice(0, 200) };
+	const entry = cleanRecord({ ...result, ...(trace?.version && { version: trace.version }), t: Date.now() }, question);
 	patchState({
 		ok: (state.ok ?? 0) + (result.ok ? 1 : 0),
 		fail: (state.fail ?? 0) + (result.ok ? 0 : 1),
@@ -74,7 +80,7 @@ export function recordPass(feature) {
  * @param {{ok:boolean,ms:number,provider?:string,model?:string,error?:string}} result 测试结果
  */
 export function recordTest({ ok, ms, provider, model, error }) {
-	patchState({ test: { ok, ms, provider, model, t: Date.now(), error: error?.slice(0, 200) } });
+	patchState({ test: cleanRecord({ ok, ms, provider, model, t: Date.now(), error }) });
 }
 
 /** 清除累计次数、放行次数、请求记录、最近一次请求和测试结果（余额缓存和已生成的图片不动） */

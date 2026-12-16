@@ -375,12 +375,13 @@ function extractReply(json) {
  * @param {number} status HTTP 状态码
  * @param {string} body 响应体文本
  * @param {string} [contentType] 响应的 Content-Type（未读到正文时显示）
+ * @param {(response:object) => void} [remember] 登记可请求删除的图片会话响应
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  * @throws {UpstreamError} 状态码不是 2xx、内容不是 JSON、或上游返回了错误信息时
  */
-export function parseResponse(status, body, contentType) {
+export function parseResponse(status, body, contentType, remember) {
 	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
-	const reply = parseReplyBody(body, status, contentType);
+	const reply = parseReplyBody(body, status, contentType, remember);
 	return { ...reply, text: stripThinking(reply.text) };
 }
 
@@ -389,9 +390,10 @@ export function parseResponse(status, body, contentType) {
  * @param {string} body 响应体文本
  * @param {number} status HTTP 状态码
  * @param {string} [contentType] 响应的 Content-Type
+ * @param {(response:object) => void} [remember] 在校验搜索结果和执行工具前登记响应
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  */
-function parseReplyBody(body, status, contentType) {
+function parseReplyBody(body, status, contentType, remember) {
 	if (/^\s*(data|event):/.test(body)) {
 		const events = body
 			.split(/\r?\n\r?\n/)
@@ -401,6 +403,7 @@ function parseReplyBody(body, status, contentType) {
 			.map(data => JSON.parse(data));
 		// 部分中转强制流式返回。最终事件有完整的调用记录和引用，不能只拼文字增量。
 		const final = events.find(part => part.type === "response.completed" && Array.isArray(part.response?.output));
+		remember?.(final?.response ?? events.findLast(part => part.response?.id)?.response);
 		if (final) return extractReply(final.response);
 		const text = events
 			.map(part => {
@@ -423,6 +426,7 @@ function parseReplyBody(body, status, contentType) {
 	} catch {
 		throw notJsonError(status, body, contentType);
 	}
+	remember?.(json);
 	return extractReply(json);
 }
 
@@ -467,7 +471,7 @@ export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeou
 	}
 	let reply;
 	try {
-		reply = parseResponse(response.status, responseText(response, cfg.stage), headerOf(response.headers, "content-type"));
+		reply = parseResponse(response.status, responseText(response, cfg.stage), headerOf(response.headers, "content-type"), cfg.cloud?.remember);
 	} catch (error) {
 		if (webSearch === "required" || (webSearch === "auto" && (searchRejected(error) || toolsRejected(error)))) {
 			throw new SearchError("搜索请求失败。" + failureText(error), error.status);

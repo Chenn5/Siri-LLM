@@ -19,16 +19,16 @@ export function run() {
 		const image = id ? loadImage(id, { binary: true }) : null;
 		if (!image) {
 			stage("本机缓存缺失", { status: 404, end: "失败" });
-			log.warn(`本地没有这张图片：${id ?? "地址格式不对"}`);
+			log.warn("本地没有这张图片");
 			return complete({ response: { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: NOT_FOUND } });
 		}
 		const { bytes } = image;
 		stage("图片已准备", { bytes: bytes.length, status: 200, end: "完成" });
-		log.info(`返回本地图片 ${id} · ${bytes.length} 字节`);
+		log.info(`返回本地图片 · ${bytes.length} 字节`);
 		complete({ response: { status: 200, headers: { "Content-Type": image.mime, "Cache-Control": "public, max-age=86400" }, body: bytes } });
-	} catch (error) {
+	} catch {
 		stage("取图异常", { end: "失败" });
-		log.error(error?.message ?? error);
-		complete({});
+		log.error("本机取图异常");
+		complete({ response: { status: 500, body: NOT_FOUND } });
 	}
 }

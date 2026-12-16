@@ -87,10 +87,24 @@ test("Quantumult X：放行 = 自己把原请求发给原服务器，响应原�
 	for (const name of ["Host", "Content-Length", "Accept-Encoding", ":authority"]) assert.ok(!(name in sent.headers), `转发的请求不带 ${name}`);
 });
 
+test("异常回退保护默认开启，Quantumult X 不重发，截图版按字节给出本机错误", async () => {
+	for (const env of [createQuantumultX(), createShadowrocket()]) {
+		const bytes = !!env.globals.$httpClient;
+		const input = '{"input":"敏感文字"';
+		const result = await run(env, "SiriZhiLian.request.js", { body: bytes ? new TextEncoder().encode(input) : input });
+		const sse = bytes ? new TextDecoder().decode(result.response.body) : result.body;
+		assert.match(joinDeltas(parseFrames(sse)).json.content, /已在本机拦截，未转发给千问/);
+		assert.doesNotMatch(sse, /敏感文字/);
+		assert.equal(env.calls.length, 0);
+		assert.equal(env.notifications.length, 0);
+		assert.match(env.store.get("SiriZhiLianStages"), /已阻止异常回退/);
+	}
+});
+
 test("Quantumult X：放行时连不上原服务器，给 502，不会没有响应；看不懂的请求放行时弹通知走 $notify", async () => {
 	const qx = createQuantumultX();
 	qx.route = () => "http://127.0.0.1:1/v1/sessions/responses";
-	saveSettings(qx, { Provider: "grok", GrokKey: "k" });
+	saveSettings(qx, { Provider: "grok", GrokKey: "k", BlockFallback: "0" });
 	const out = await run(qx, "SiriZhiLian.request.js", { body: JSON.stringify({ hello: 1 }) });
 	assert.equal(out.status, "HTTP/1.1 502 Bad Gateway");
 	assert.equal(out.body, "Bad Gateway");
@@ -156,7 +170,7 @@ test("Loon：$argument 是对象（值可以是数字），请求走通；本地
 	assert.equal(out.response.status, 200);
 	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "来自 Loon 的回答");
 
-	const passThrough = await run(loon, "SiriZhiLian.request.js", { body: JSON.stringify({ hello: 1 }), argument });
+	const passThrough = await run(loon, "SiriZhiLian.request.js", { body: JSON.stringify({ hello: 1 }), argument: { ...argument, BlockFallback: "0" } });
 	assert.equal(JSON.stringify(passThrough), "{}");
 	assert.equal(loon.notifications.length, 1);
 	assert.equal(loon.notifications[0].subtitle, "请求格式看不懂，已交给千问");
@@ -570,6 +584,145 @@ async function screenTurn(rocket, request, session, { bytes = true, argument = s
 	const id = session ?? frames.find(f => f.event === "session.created").data["session.created"].id;
 	return { id, text: joinDeltas(frames).json.content, last: JSON.parse(rocket.store.get("SiriZhiLian")).last };
 }
+
+async function settingsPanel(env) {
+	const entry = await run(env, "SiriZhiLian.web.js", { url: "https://" + OAUTH_HOST + ENTRY_PATH, method: "GET" });
+	const token = new URL(entry.response.headers.Location).searchParams.get("t");
+	return async (action, body) => JSON.parse((await panelRequest(env, token, action, body)).response.body);
+}
+
+test("截图版隐私开关：默认保存，关闭后不复用云端标识，仍能识图，重开不接回原图", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_private_" + up.requests.length) }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "fake-api-key", OpenAIModel: "gpt-6.3-astra" });
+	const post = await settingsPanel(rocket);
+	const { values } = await post("state");
+	assert.deepEqual([values.CloudImages, values.BlockFallback], ["1", "1"]);
+	const first = await screenTurn(rocket, siriBody([samplePhoto, query("读第一行")]));
+	await screenTurn(rocket, siriBody([query("刚才那张图片第二行呢")]));
+	await post("save", { set: { CloudImages: "0" } });
+	await post("clear-stats");
+	const list = await post("cloud-list");
+	assert.equal(list.rows.length, 1);
+	assert.equal(list.rows[0].count, 2);
+	assert.equal(list.rows[0].model, "gpt-6.3-astra");
+	assert.doesNotMatch(JSON.stringify(list), /fake-api-key|resp_private|api.openai|sess_/);
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianCloudImages"), /fake-api-key|QUJDRA|读第一行|第二行/);
+	assert.doesNotMatch(rocket.store.get("SiriZhiLianSessions"), /resp_private/);
+	const follow = siriBody([query("刚才那张图第三行呢")]);
+	assert.match((await screenTurn(rocket, follow)).text, /云端图片存储已关闭/);
+	await screenTurn(rocket, siriBody([query("第三行呢")]), first.id);
+	assert.equal((await screenTurn(rocket, siriBody([samplePhoto, query("读第二行")]))).text, "已识别");
+	await post("save", { set: { CloudImages: "1" } });
+	assert.match((await screenTurn(rocket, follow)).text, /没有可接回/);
+	assert.deepEqual(up.requests.map(r => r.body.store), [true, true, false, false]);
+	assert.deepEqual(up.requests.map(r => r.body.previous_response_id), [undefined, "resp_private_1", undefined, undefined]);
+	assert.match(JSON.stringify(up.requests.at(-1).body), /QUJDRA/);
+	assert.deepEqual(await post("cloud-list"), list);
+});
+
+test("截图版关闭存储覆盖自定义的 store、conversation 和 previous_response_id", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_ignored") }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { Provider: "custom:ab12cd", CustomIds: "ab12cd", Custom_ab12cd_Format: "responses", Custom_ab12cd_URL: up.url, Custom_ab12cd_Model: "m",
+		Custom_ab12cd_Body: '{"store":true,"conversation":"conv_old","previous_response_id":"resp_old"}', CloudImages: "0" });
+	await screenTurn(rocket, siriBody([samplePhoto, query("看图")]));
+	const body = up.requests[0].body;
+	assert.deepEqual([body.store, body.conversation, body.previous_response_id], [false, undefined, undefined]);
+	assert.ok(!rocket.store.has("SiriZhiLianCloudImages"));
+});
+
+test("截图版删除只向原接口发出请求，跨会话按组解除追问，未确认和失败均可重试", async t => {
+	let n = 0, retry = false;
+	const up = await startUpstream((req, res) => {
+		if (req.method === "POST") return reply(res, cloudReply("resp_turn_" + ++n));
+		const id = req.url.split("/").at(-1);
+		if (!retry) {
+			if (id === "resp_turn_2") return reply(res, {}, 403);
+			if (id === "resp_turn_3") return reply(res, {}, 404);
+			if (id === "resp_turn_4") return reply(res, "");
+			if (id === "resp_turn_5") return reply(res, { deleted: true, id: "resp_other" });
+		}
+		reply(res, { id, object: "response.deleted", deleted: true });
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { ...relaySettings(up), RelayFormat: "responses" });
+	const post = await settingsPanel(rocket);
+	const first = await screenTurn(rocket, siriBody([samplePhoto, query("看图")]));
+	const second = await screenTurn(rocket, siriBody([query("刚才那张图呢")]));
+	for (let i = 0; i < 3; i++) await screenTurn(rocket, siriBody([query("再说一行")]), second.id);
+	const other = await screenTurn(rocket, siriBody([samplePhoto, query("新的图")]));
+	const rows = (await post("cloud-list")).rows;
+	assert.equal(rows.length, 2);
+	const { group } = rows.find(r => r.count === 5);
+	const remove = (end, key = group) => post("cloud-delete", { group: key, end });
+	assert.equal((await remove(1, "resp_turn_6")).ok, false);
+	await post("save", { set: { RelayURL: up.url + "/other" } });
+	assert.ok((await post("cloud-list")).rows.every(r => !r.available));
+	assert.equal((await remove(5)).ok, false);
+	assert.equal(up.requests.length, 6);
+	await post("save", { set: { RelayURL: up.url + "/v1" } });
+	assert.deepEqual(await remove(5), { ok: true, deleted: 0, failed: 1, unknown: 3, next: 1 });
+	assert.deepEqual(await remove(1), { ok: true, deleted: 1, failed: 0, unknown: 0, next: 0 });
+	const sessions = JSON.parse(rocket.store.get("SiriZhiLianSessions"));
+	assert.equal(sessions[first.id].cloud, undefined);
+	assert.equal(sessions[second.id].cloud, undefined);
+	assert.equal(sessions[other.id].cloud.id, "resp_turn_6");
+	assert.equal((await post("cloud-list")).rows.find(r => r.group === group).count, 4);
+	retry = true;
+	assert.deepEqual(await remove(4), { ok: true, deleted: 4, failed: 0, unknown: 0, next: 0 });
+	assert.deepEqual((await post("cloud-list")).rows, rows.filter(r => r.count === 1));
+	const deletes = up.requests.filter(r => r.method === "DELETE");
+	assert.deepEqual(deletes.map(r => r.url), [5,4,3,2,1,5,4,3,2].map(i => "/v1/responses/resp_turn_" + i));
+	assert.ok(deletes.every(r => r.body === null && r.headers.authorization === "Bearer k"));
+	assert.deepEqual(rocket.blocked, []);
+});
+
+test("截图版删除记录满时仍可识图，暂停保存，保留所有已有删除标识", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: cloudReply("resp_more") }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { ...relaySettings(up), RelayFormat: "responses" });
+	const rows = JSON.stringify([{ group: "previous", ids: Array.from({ length: 1000 }, (_, i) => "resp_" + i) }]);
+	rocket.store.set("SiriZhiLianCloudImages", rows);
+	const result = await screenTurn(rocket, siriBody([samplePhoto, query("看图")]));
+	assert.match(result.text, /本次仅识图/);
+	assert.match(result.text, /已识别/);
+	assert.equal(up.requests[0].body.store, false);
+	assert.equal(rocket.store.get("SiriZhiLianCloudImages"), rows);
+});
+
+test("截图版记录未完成和强制搜索失败的响应供删除，不接回失败的会话", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: { ...cloudReply("resp_unfinished"), status: "incomplete" } }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { ...relaySettings(up), RelayFormat: "responses", WebSearch: "required" });
+	const result = await screenTurn(rocket, siriBody([samplePhoto, query("查一查")]));
+	assert.match(result.text, /强制搜索失败/);
+	const post = await settingsPanel(rocket);
+	assert.equal((await post("cloud-list")).rows[0].count, 1);
+	assert.ok(!rocket.store.has("SiriZhiLianSessions"));
+	assert.doesNotMatch(JSON.stringify(await post("state")), /resp_unfinished/);
+});
+
+test("截图版只收录旧版仍留在本机的标识，过期和关闭存储后仍能请求删除", async t => {
+	const up = await startUpstream((req, res) => reply(res, { deleted: true, id: "resp_legacy" }));
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { ...relaySettings(up), RelayFormat: "responses" });
+	rocket.store.set("SiriZhiLianSessions", JSON.stringify({ old: { t: 500, messages: [], cloud: { id: "resp_legacy", provider: "relay", baseURL: up.url + "/v1", model: "old" } } }));
+	const post = await settingsPanel(rocket);
+	await post("save", { set: { CloudImages: "0" } });
+	const [row] = (await post("cloud-list")).rows;
+	assert.deepEqual([row.legacy, row.t, row.model, row.count], [true, 500, "old", 1]);
+	assert.equal((await post("cloud-delete", { group: row.group, end: 1 })).deleted, 1);
+	assert.deepEqual((await post("cloud-list")).rows, []);
+	assert.deepEqual(up.requests.map(r => r.url), ["/v1/responses/resp_legacy"]);
+});
 
 test("Shadowrocket 截图版：多轮只提交新消息，续接最近一次响应，纯文字新会话和主版不保存到云端", async t => {
 	let n = 0;

@@ -264,7 +264,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 		breakWrite("SiriZhiLianPanelToken");
 		const entry = await call(ENTRY_PATH);
 		assert.equal(entry.status, 500);
-		assert.match(entry.body, /面板出错了：写不进去/);
+		assert.match(entry.body, /面板处理异常，请重新打开。/);
 		assert.equal(entry.headers["Content-Type"], "text/html; charset=utf-8");
 		assert.equal(entry.headers.Location, undefined, "令牌都没发成，不会跳转");
 	} finally {
@@ -277,7 +277,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 		breakWrite("SiriZhiLianSettings");
 		const response = await post(token, "save", { set: { Timeout: "70" } });
 		assert.equal(response.status, 500);
-		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "面板出错了：写不进去" });
+		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "面板处理异常，请重新打开。" });
 	} finally {
 		globalThis.$persistentStore.write = write;
 	}

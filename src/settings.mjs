@@ -39,7 +39,7 @@ export function saveSettings({ set = {}, remove = [] } = {}) {
 	if (Object.keys(next).length > 0) {
 		if (Storage.setItem(KEY, next) === false) throw new Error("设置未能写入本机存储。");
 	} else Storage.removeItem(KEY);
-	if ([...Object.keys(set), ...remove].some(key => /(?:Key|Headers)$/.test(key))) forgetCloud();
+	if (set.CloudImages === "0" || [...Object.keys(set), ...remove].some(key => /(?:Key|Headers)$/.test(key))) forgetCloud();
 	return next;
 }
 

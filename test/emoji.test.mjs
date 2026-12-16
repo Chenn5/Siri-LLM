@@ -154,14 +154,14 @@ test("Siri 里显示的各种回答（成功、配置错误、请求失败、画
 
 		// 放行时的通知：看不懂的请求、脚本出意外各一条
 		surge.notifications.length = 0;
-		setInput({ body: "不是 JSON", argument: deepseek });
+		setInput({ body: "不是 JSON", argument: argString({ ...base, BlockFallback: "0" }) });
 		await request();
 		const write = globalThis.$persistentStore.write;
 		globalThis.$persistentStore.write = () => {
 			throw new Error("存储坏了");
 		};
 		try {
-			setInput({ body: siriBody([{ type: "text", text: "你好" }]), argument: argString({ ...base, LogLevel: "ALL" }) });
+			setInput({ body: siriBody([{ type: "text", text: "你好" }]), argument: argString({ ...base, LogLevel: "ALL", BlockFallback: "0" }) });
 			await request();
 		} finally {
 			globalThis.$persistentStore.write = write;

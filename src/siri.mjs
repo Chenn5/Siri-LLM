@@ -166,18 +166,6 @@ export function deriveSummary(messages) {
 }
 
 /**
- * 把请求体压缩成只看结构的样子（长文本折叠），用于 DEBUG 日志，方便对照追问等新格式。
- * @param {unknown} value 任意 JSON 值
- * @returns {unknown} 结构相同、长字符串被折叠的副本
- */
-export function describeShape(value) {
-	if (typeof value === "string") return value.length > 24 ? `${value.slice(0, 12)}…<长度 ${value.length}>` : value;
-	if (Array.isArray(value)) return value.map(describeShape);
-	if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, describeShape(v)]));
-	return value;
-}
-
-/**
  * 按字符（而不是 UTF-16 码元）切分文本，避免把表情符号切成两半。
  * @param {string} text 文本
  * @param {number} size 每段最多多少个字符

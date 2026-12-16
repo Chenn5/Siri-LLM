@@ -63,5 +63,7 @@ export const ARGUMENTS = [
 	{ name: "EnableCompose", value: "1", options: ON_OFF, desc: ["[接管] 写作工具里的「撰写」", "    ├ 1: 用你的模型来写（默认）", "    └ 0: 原样交给千问"] },
 	{ name: "EnableVision", value: "1", options: ON_OFF, desc: ["[接管] 视觉智能（相机识图）", "    ├ 1: 用你的模型识图（默认），模型必须能识图", "    └ 0: 原样交给千问"] },
 	{ name: "EnableAccount", value: "1", options: ON_OFF, desc: ["[接管] 设置页里的账号名", "    ├ 1: 显示「模型名 · 余额」（默认）", "    └ 0: 显示千问原来的账号"] },
+	{ name: "BlockFallback", value: "1", options: ON_OFF, desc: ["[隐私] 禁止异常回退千问", "    ├ 1: 无法解析或脚本出错时在本机拦截（默认）", "    └ 0: 允许异常时原样交给千问"] },
+	{ name: "CloudImages", value: "1", options: ON_OFF, desc: ["[隐私] 云端图片存储", "    ├ 1: 截图版通过 Responses 保存图片会话并支持追问（默认）", "    └ 0: 识图时请求不保存，停用云端追问"] },
 	{ name: "LogLevel", value: "WARN", options: ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "ALL"], desc: ["[调试] 日志等级", "    ├ OFF: 关闭", "    ├ ERROR: 只记录错误", "    ├ WARN: 警告及以上（默认）", "    ├ INFO: 信息及以上", "    ├ DEBUG: 调试", "    └ ALL: 全部"] },
 ];

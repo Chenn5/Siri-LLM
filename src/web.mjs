@@ -9,8 +9,6 @@ import { openPost, preparePost } from "./web-seal.mjs";
 
 const EXPIRED = ["回到 iOS 设置，点千问的「反馈与申诉」。", "会重新打开设置面板。"];
 
-const reasonOf = error => error?.message ?? String(error);
-
 /**
  * 看请求落在哪个地址上。
  * @param {string} url 请求地址
@@ -110,9 +108,9 @@ export async function run() {
 		if (target.kind === "page") return complete(panel(target.token));
 		if (target.kind === "api") return complete(await api(request, target.action));
 		complete(respond(404, { "Content-Type": "text/plain; charset=utf-8" }, "Not Found"));
-	} catch (error) {
-		log.error(reasonOf(error));
-		const message = `面板出错了：${reasonOf(error)}`;
+	} catch {
+		const message = "面板处理异常，请重新打开。";
+		log.error(message);
 		const nonce = newNonce();
 		complete(target.kind === "api" ? json(500, { ok: false, error: message }) : html(500, nonce, renderNoticePage({ heading: "出错了", lines: [message], nonce })));
 	}

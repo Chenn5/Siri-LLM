@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IMAGE_GONE, IMAGE_NOTICE, SIRI_IMAGE_MODEL_ID, SIRI_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, cleanSpeech, createSiriResponse, deriveSummary, describeShape, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, splitText, stripImages, userText } from "../src/siri.mjs";
+import { IMAGE_GONE, IMAGE_NOTICE, SIRI_IMAGE_MODEL_ID, SIRI_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, cleanSpeech, createSiriResponse, deriveSummary, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, splitText, stripImages, userText } from "../src/siri.mjs";
 import { joinDeltas, parseFrames } from "./helpers.mjs";
 
 const TEXT_ORDER = [
@@ -223,14 +223,6 @@ test("userText / deriveSummary：去掉唤醒词、取首行、摘要最多 20 �
 	assert.equal(deriveSummary(msg("嘿Siri帮我写一个小说呗")), "帮我写一个小说呗");
 	assert.equal(Array.from(deriveSummary(msg("一二三四五六七八九十一二三四五六七八九十多余"))).length, 20);
 	assert.equal(deriveSummary([]), "对话");
-});
-
-test("describeShape 保留结构、折叠长文本（图片 base64 不会进日志）", () => {
-	const shape = describeShape({ input: [{ type: "message", message: { content: [{ image_url: { url: `data:image/jpeg;base64,${"A".repeat(5000)}` } }] } }], stream: true });
-	assert.equal(shape.input[0].type, "message");
-	assert.equal(shape.stream, true);
-	assert.match(shape.input[0].message.content[0].image_url.url, /^data:image\/j…<长度 5023>$/);
-	assert.ok(!JSON.stringify(shape).includes("AAAA"));
 });
 
 test("cleanSpeech：去掉「嘿 Siri」和「问千问」「让千问」这类唤起说法，只留下真正要问的话", () => {

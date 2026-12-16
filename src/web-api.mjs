@@ -2,6 +2,7 @@ import { describeAccount } from "./account.mjs";
 import { ARGUMENTS } from "./arguments.mjs";
 import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
 import { bytesToBase64, imageByteLength } from "./bytes.mjs";
+import { deleteCloud, listCloud } from "./cloud-delete.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "./compose.mjs";
 import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfig } from "./config.mjs";
 import { USER_AGENT, VERSION } from "./constants.mjs";
@@ -286,6 +287,8 @@ async function balance() {
 
 const ACTIONS = {
 	state: () => buildView(),
+	"cloud-list": () => listCloud(resolveConfig(loadArgs())),
+	"cloud-delete": body => deleteCloud(resolveConfig(loadArgs()), body),
 	save,
 	// 仅在空白面板主动选择复制时读取旧版设置。所有后续读写都使用智联自己的存储。
 	"copy-settings": () => {
