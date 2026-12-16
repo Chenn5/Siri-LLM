@@ -50,6 +50,8 @@ export const failureText = error => (typeof error === "string" ? error : (error?
 
 /** 连接被对方断开一类的瞬时错误（不含超时）：多半是复用了已经失效的空闲连接，重发一次就能通 */
 const DROPPED = /\bEOF\b|connection reset|broken pipe|socket hang up|stream closed|unexpected end/i;
+/** 纯文字请求也识别 iOS 的断连提示。图片上传和绘图保持原有的重试范围。 */
+const TEXT_DROPPED = new RegExp(DROPPED.source + "|网络连接已中断|network connection was lost", "i");
 /** 上游回 503 是模型太忙（Gemini 的「high demand」就是这样）：隔一会儿再发一次，多半就通了 */
 const BUSY_STATUS = 503;
 const BUSY_PAUSE_MS = 1000;
@@ -61,11 +63,10 @@ const MIN_RETRY_SECONDS = 10;
  * 断开的连接马上重发；503 隔 1 秒再发。只重发一次，重发之后仍然失败就把第二次的结果交出去。
  * 不加 Connection: close：上游走 HTTP/2 时这是非法的头，而断掉的连接本来就已经被连接池丢掉了。
  * @param {object} request 交给 fetch 的请求，timeout 单位是秒
- * @param {() => number} [now] 当前毫秒时间，供测试注入
- * @param {(ms:number) => Promise<void>} [pause] 等待一会儿，供测试注入
+ * @param {{now?:Function,pause?:Function,dropped?:RegExp,stage?:Function}} [options] 时钟、暂停、可重试的断连消息和模型阶段记录
  * @returns {Promise<object>} 响应
  */
-export async function fetchWithRetry(request, now = Date.now, pause = wait) {
+export async function fetchWithRetry(request, { now = Date.now, pause = wait, dropped = DROPPED, stage } = {}) {
 	const started = now();
 	const secondsLeft = () => Math.floor(((Number(request.timeout) || 0) * 1000 - (now() - started)) / 1000);
 	let response;
@@ -74,13 +75,15 @@ export async function fetchWithRetry(request, now = Date.now, pause = wait) {
 		response = await fetch(request);
 	} catch (error) {
 		left = secondsLeft();
-		if (!DROPPED.test(failureText(error)) || left < MIN_RETRY_SECONDS) throw error;
+		if (!dropped.test(failureText(error)) || left < MIN_RETRY_SECONDS) throw error;
+		stage?.("模型连接中断，重试一次");
 		return fetch({ ...request, timeout: left });
 	}
 	if (response.status !== BUSY_STATUS) return response;
 	left = secondsLeft();
 	if (left < MIN_RETRY_SECONDS) return response;
 	log.info(`上游回 ${BUSY_STATUS}（太忙），${BUSY_PAUSE_MS / 1000} 秒后重发一次`);
+	stage?.("模型服务繁忙，重试一次", { status: BUSY_STATUS });
 	await pause(BUSY_PAUSE_MS);
 	return fetch({ ...request, timeout: left - BUSY_PAUSE_MS / 1000 });
 }
@@ -424,8 +427,13 @@ export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeou
 	let response;
 	try {
 		cfg.stage?.("发起模型请求");
-		response = await fetchWithRetry({ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) });
+		const hasImage = messages.some(message => message.parts.some(part => part.type === "image"));
+		response = await fetchWithRetry(
+			{ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) },
+			{ dropped: hasImage ? DROPPED : TEXT_DROPPED, stage: cfg.stage },
+		);
 	} catch (error) {
+		cfg.stage?.(TEXT_DROPPED.test(failureText(error)) ? "模型连接中断" : "模型网络请求失败");
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
 	cfg.stage?.("收到模型响应", { status: response.status });

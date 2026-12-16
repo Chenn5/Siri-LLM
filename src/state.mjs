@@ -47,14 +47,15 @@ const pushHistory = (history, entry) => [entry, ...(Array.isArray(history) ? his
 /**
  * 记录一次请求的结果，并累加成功 / 失败次数。
  * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string,warning?:string,search?:string,sources?:object[]}} result 本次结果
+ * @param {object} [trace] 最近一次已结束的对话阶段，只随 last 保存一份
  */
-export function recordRequest(result) {
+export function recordRequest(result, trace) {
 	const state = readState();
-	const entry = { ...result, t: Date.now(), error: result.error?.slice(0, 200) };
+	const entry = { ...result, ...(trace?.version && { version: trace.version }), t: Date.now(), error: result.error?.slice(0, 200) };
 	patchState({
 		ok: (state.ok ?? 0) + (result.ok ? 1 : 0),
 		fail: (state.fail ?? 0) + (result.ok ? 0 : 1),
-		last: entry,
+		last: trace ? { ...entry, trace } : entry,
 		history: pushHistory(state.history, entry),
 	});
 }

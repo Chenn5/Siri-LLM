@@ -4,7 +4,7 @@ import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
 import { bytesToBase64, imageByteLength } from "./bytes.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "./compose.mjs";
 import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfig } from "./config.mjs";
-import { USER_AGENT } from "./constants.mjs";
+import { USER_AGENT, VERSION } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseIds, parseProviderId } from "./custom.mjs";
 import { Storage } from "./deps.mjs";
 import { describeFeatures } from "./features.mjs";
@@ -13,6 +13,7 @@ import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { lastSavedAnswer } from "./session.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { loadImage, readState, recordTest, resetStats } from "./state.mjs";
@@ -30,8 +31,6 @@ import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
 const WAIT = { test: 50, models: 15, draw: 55, balance: 8 };
 const DRAW_PROMPT = "a baby penguin on an ice floe, flat illustration";
 const GIF_PROMPT = "A baby penguin on an ice floe waves one flipper and returns to its starting pose. Flat illustration, fixed camera, seamless loop.";
-/** 版本号：打包时由 esbuild 换成 package.json 里的值（见 bundle-options.mjs）；直接运行源码（测试、本地预览）时没有，面板里显示「开发版」 */
-const VERSION = typeof __SIRI_ZHILIAN_VERSION__ === "undefined" ? "" : __SIRI_ZHILIAN_VERSION__;
 
 /** 请求有问题（令牌不对、内容不合规矩）。message 直接给用户看，status 是 HTTP 状态码 */
 export class ApiError extends Error {
@@ -151,7 +150,7 @@ export function buildView() {
 		stats,
 		hasGif: Boolean(state.images?.some(entry => entry.frames > 1)),
 		history: records.map(describeEntry),
-		stages: readStages(),
+		stages: readStages(state.last?.trace),
 		config: summarize(cfg, resolveImageConfig(args)),
 		status: {
 			test: test ? describeTest(test) : "",
@@ -299,6 +298,10 @@ const ACTIONS = {
 	test,
 	models,
 	draw,
+	"last-answer": () => {
+		const answer = lastSavedAnswer();
+		return answer ? { ok: true, ...answer } : { ok: false, error: "本机没有一小时内保存的回答。" };
+	},
 	"last-gif": () => {
 		const entry = readState().images?.slice().reverse().find(item => item.frames > 1);
 		const image = entry && loadImage(entry.id);

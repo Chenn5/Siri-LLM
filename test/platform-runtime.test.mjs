@@ -374,6 +374,70 @@ test("Shadowrocket：连续纯文字和语音转写对话只发送文本，阶�
 	assert.ok(![...env.store.keys()].some(key => key.startsWith("SiriZhiLianImage_")));
 });
 
+test("Shadowrocket：937 字和 5 个网页来源完整交给 Siri，阶段键写入失败时面板仍能还原最近一次记录", async () => {
+	const env = createShadowrocket();
+	saveSettings(env, { Provider: "openai", OpenAIKey: "secret-local", OpenAIModel: "gpt-6.3-astra", WebSearch: "auto" });
+	const sources = Array.from({ length: 5 }, (_, i) => ({ title: "赛事" + i, url: "https://example.org/match/" + i }));
+	const links = "\n\n查阅网页 " + sources.map(s => "[" + s.title + "](" + s.url + ")").join(" · ");
+	const text = "赛".repeat(937 - links.length);
+	const output = [
+		{ type: "web_search_call", status: "completed", action: { type: "search", sources } },
+		{ type: "message", content: [{ type: "output_text", text }] },
+	];
+	const { write } = env.globals.$persistentStore;
+	env.globals.$persistentStore.write = (value, key) => key !== "SiriZhiLianStages" && write(value, key);
+	let sent = 0;
+	env.globals.$httpClient.post = (_, cb) => {
+		sent++;
+		cb(null, { status: 200, headers: {} }, JSON.stringify({ output }));
+	};
+	const result = await run(env, "SiriZhiLian.request.js", { body: ask });
+	assert.equal(sent, 1);
+	assert.equal(env.done.length, 1);
+	const frames = parseFrames(result.response.body);
+	assert.equal(frames.at(-1).event, "session.response.done");
+	assert.equal(joinDeltas(frames).json.content, text + links);
+	assert.ok(!env.store.has("SiriZhiLianStages"));
+	const origin = "https://" + OAUTH_HOST;
+	const entry = await run(env, "SiriZhiLian.web.js", { url: origin + ENTRY_PATH, method: "GET" });
+	const token = new URL(entry.response.headers.Location).searchParams.get("t");
+	const state = await run(env, "SiriZhiLian.web.js", {
+		url: origin + PANEL_PATH + "api/state", headers: { "X-SiriZhiLian-Token": token }, body: "{}",
+	});
+	const view = JSON.parse(state.response.body);
+	assert.equal(view.history[0].chars, 937);
+	assert.deepEqual(view.history[0].sources, sources);
+	assert.equal(view.history[0].search, "used");
+	assert.ok(view.version && view.history[0].version === view.version);
+	assert.equal(view.stages.length, 1);
+	const [trace] = view.stages;
+	assert.equal(trace.version, view.version);
+	assert.equal(trace.end, "完成");
+	assert.deepEqual(trace.steps.slice(-3).map(step => step.name), ["保存对话", "打包 Siri 回复", "回复已打包"]);
+	assert.doesNotMatch(JSON.stringify(trace), /https:|secret-local|赛事|你好/);
+});
+
+test("Shadowrocket：文字请求遇到系统断连提示，剩余时间够时仅重试一次，并记录重试结果", async () => {
+	for (const recover of [false, true]) {
+		const env = createShadowrocket();
+		saveSettings(env, { Provider: "openai", OpenAIKey: "test", WebSearch: "auto" });
+		let sent = 0;
+		env.globals.$httpClient.post = (_, cb) => {
+			if (++sent === 1 || !recover) return cb("网络连接已中断。");
+			cb(null, { status: 200, headers: {} }, JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: "已恢复" }] }] }));
+		};
+		const result = await run(env, "SiriZhiLian.request.js", { body: ask });
+		assert.equal(sent, 2);
+		assert.equal(env.done.length, 1);
+		const text = joinDeltas(parseFrames(result.response.body)).json.content;
+		assert.match(text, recover ? /已恢复/ : /连不上模型服务：网络连接已中断/);
+		const [trace] = JSON.parse(env.store.get("SiriZhiLianStages"));
+		assert.equal(trace.end, recover ? "完成" : "失败");
+		assert.equal(trace.steps.filter(step => step.name === "模型连接中断，重试一次").length, 1);
+		assert.equal(trace.steps.some(step => step.name === "模型连接中断"), !recover);
+	}
+});
+
 test("Shadowrocket：识图尚未返回时重开面板，能看到最后写入的阶段，不泄露请求内容", async () => {
 	const env = createShadowrocket();
 	saveSettings(env, { Provider: "openai", OpenAIKey: "fake-secret-local-key" });

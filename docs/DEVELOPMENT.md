@@ -85,7 +85,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 - 设置面板的网页端程序（`src/web-client.mjs`）是一个自给自足的函数，页面把它的源码原样放进 `<script>`。测试在隔离的沙盒里用假浏览器运行它（也运行打包压缩后的版本），所以它引用了模块里的任何变量都会当场失败；同时检查它不使用 `innerHTML` 之类会把文字当成网页代码的接口。
 - 主题脚本（`src/web-glass.mjs`）同样是自给自足的函数，页面把它放在网页端程序前面运行。它管三件事：主题（高斯模糊 / 简约，存在 `localStorage` 的 `siri-zhilian-look` 里，简约时给 `<html>` 加 `theme-minimal` 类）、滚动状态（滚过一点就给 `<html>` 加 `scrolled` 类，顶栏据此从透明变成磨砂）、把 `theme-color` 元标签改成当前主题和浅 / 深色对应的颜色（iOS Safari 的顶栏靠它）。它还向网页端程序暴露全局的 `siriGlass`（`look` / `set` / `reset` / `subscribe`）。磨砂和背景动效都是纯 CSS（`src/web-style.mjs`），没有 WebGL；颜色变量改了，`test/web-style.test.mjs` 会重新核对文字对比度。样子要在真浏览器里看：`npm run dev` 打开面板，调窗口尺寸、切浅色 / 深色、切主题。
 - 本地图片：Surge 单个存储值最大 4MB，所以按每块 3,000,000 个 base64 字符拆开存（`SiriZhiLianImage_<id>`、`SiriZhiLianImage_<id>_<序号>`，第一块带 `parts`）。单张最多 8 块（18 MB），所有图合计最多 12 块，最多保留 5 张图；只有一块的图和旧格式相同。
-- 追问：Siri 接着问时发往 `/v1/sessions/<会话号>/responses`（抓包确认），请求里只有新的一句话和 `previous_choice_id`；这个地址不拦的话，请求会原样发给千问，千问返回 `session not exist or expired`，Siri 显示「无法从千问获得回答」。前文存在 `SiriZhiLianSessions`（`src/session.mjs`），整块读写，所以有条数、字数、段数和时间的上限。照片跟着存：视觉智能的追问请求里没有照片（抓包确认），不存的话模型只看到一句说明，会答「没收到图片」。各段对话的照片合计不超过 `KEEP_PHOTO_CHARS`（240 万个 base64 字符，给 Surge 单个存储值 4MB 的上限留足余量），超出的从最早的开始换成一句说明；整块写不进去时去掉照片再存一次；模型不能识图时不存。追问的响应沿用地址里的会话号，开头不发 `session.created`：这一点是照首次回答推的，没抓到千问对追问的真实响应，只有 @Rabbit-Spec 在 iOS 和 Mac 上测试过这种写法。要对照，在设置里关掉「Siri 对话」接管，让千问真的答一次首问和一次追问，抓下来看。
+- 追问：Siri 接着问时发往 `/v1/sessions/<会话号>/responses`（抓包确认），请求里只有新的一句话和 `previous_choice_id`；这个地址不拦的话，请求会原样发给千问，千问返回 `session not exist or expired`，Siri 显示「无法从千问获得回答」。前文存在 `SiriZhiLianSessions`（`src/session.mjs`），整块读写，所以有条数、字数、段数和时间的上限。照片分开保存在 `SiriZhiLianSessionPhoto_<ref>`，会话仅保存位置和字符数。在追问时按需恢复，过期或淘汰后随会话清理。所有会话共用 `KEEP_PHOTO_CHARS`（240 万个 Base64 字符）。文字新会话无需加载其他会话的照片。追问的响应沿用地址里的会话号，开头不发 `session.created`：这一点是照首次回答推的，没抓到千问对追问的真实响应，只有 @Rabbit-Spec 在 iOS 和 Mac 上测试过这种写法。要对照，在设置里关掉「Siri 对话」接管，让千问真的答一次首问和一次追问，抓下来看。
 - 断流重发：连接被复用时，如果对方已经把它关掉，会报 `EOF`、`Connection reset by peer` 之类的错，原样重发一次通常就通（`src/llm.mjs` 的 `fetchWithRetry`，对话、画图、下载都走它）。只认这类错误：超时、DNS、证书不重发；剩下的时间不到 10 秒也不重发。不加 `Connection: close`，HTTP/2 不允许这个头。
 - 上游忙：抓包里 Gemini 回过一次 503（`UNAVAILABLE`，「This model is currently experiencing high demand」）。`fetchWithRetry` 对 503 隔 1 秒（util 的 `wait`，Surge 手册确认脚本支持 `setTimeout`）再发一次，同样只一次、剩不到 10 秒不发，重发的超时是剩下的秒数减去等的 1 秒。只认 503：429（限流）、502 / 504（网关）、529（Claude 过载）不重发，要加再说。日志里会有「上游回 503（太忙），1 秒后重发一次」。
 - Quantumult X 的请求超时：官方 `sample.conf` 写明 `$task.fetch` 默认 10 秒超时，文档没有给调大的办法。util 的 `fetch` 把 `Timeout` 换算成毫秒放进请求对象的 `timeout` 字段，并另设定时器兜底；QX 认不认这个字段没验证过，所以 `Timeout` 在 QX 上只确定能缩短。下载图片的二进制请求（`src/deps.mjs`）不带这个字段。要验证：QX 里用一个答得超过 10 秒的模型，`Timeout` 设 60，看是不是 10 秒左右断开，断开时报「连不上模型服务」。
@@ -100,7 +100,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 阶段日志
 
-`SiriZhiLianStages` 独立于请求统计。每次脚本执行生成一个本机编号，按阶段写入时间、固定名称、图片字节数和 HTTP 状态码。终态只表示脚本完成处理、失败或放行。`test/platform-runtime.test.mjs` 在模拟的模型请求尚未返回时拷贝持久化存储，用新面板读取，验证没有最终结果时仍能查到进度。
+`SiriZhiLianStages` 独立于请求统计。每次脚本执行生成一个本机编号，按阶段写入时间、固定名称、图片字节数和 HTTP 状态码。终态只表示脚本完成处理、失败或放行。`last.trace` 随最后一次结果保存，面板用它补全缺失的阶段。`last-answer` 仅在用户点击时读取最近保存的助手消息，普通状态查询不读取会话。`test/platform-runtime.test.mjs` 在模拟的模型请求尚未返回时拷贝持久化存储，用新面板读取，验证没有最终结果时仍能查到进度。
 
 ## 模块标识和本机存储
 
@@ -110,7 +110,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 构建和发布
 
-`npm run build` 生成四个主配置、一份 4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
+`npm run build` 生成四个主配置、一份 4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。`.sgmodule` 在远程脚本地址后附带版本参数，本地文件名保持不变。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
 
 部署到自己的仓库时指定脚本前缀，末尾的 `/dist` 会用于定位 `/docs/icon.png`。
 

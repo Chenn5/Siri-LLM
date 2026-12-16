@@ -437,7 +437,7 @@ export function client(boot) {
 	const logRow = entry => {
 		const tone = entry.pass || entry.warning ? "muted" : entry.ok ? "good" : "bad";
 		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : "");
-		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, searchLabel(entry), entry.chars ? entry.chars + " 字" : "", entry.model];
+		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, searchLabel(entry), entry.ok && entry.chars ? entry.chars + " 字" : "", entry.model, entry.version ? "脚本 " + entry.version : ""];
 		return h(
 			"div",
 			{ class: "row log" },
@@ -447,10 +447,23 @@ export function client(boot) {
 		);
 	};
 
+	async function toggleAnswer() {
+		if (ui.answer) ui.answer = null;
+		else {
+			const result = await api("last-answer");
+			if (!result.ok) return toast(result.error, "bad");
+			if (ui.page !== "overview") return;
+			ui.answer = result;
+		}
+		renderOne("history");
+	}
+
 	const historyCard = () => {
 		const items = view.history.slice(0, 8);
 		return card(
 			{ title: "最近请求", hint: items.length ? "最近 " + items.length + " 条" : "", action: items.length ? linkButton("清除", clearStats) : null },
+			items.length ? actionRow(linkButton(ui.answer ? "收起回答" : "回看最近保存的回答", toggleAnswer)) : null,
+			ui.answer ? h("div", { class: "answer" }, h("p", { class: "l2" }, clockTime(ui.answer.t, true) + SEP + "本机会话"), h("p", {}, ui.answer.text)) : null,
 			items.length ? list(items.map(logRow)) : h("div", { class: "empty" }, h("p", { class: "t" }, "还没有请求"), h("p", {}, "用 Siri、写作工具或视觉智能问一次，这里就会有记录。")),
 		);
 	};
@@ -470,6 +483,7 @@ export function client(boot) {
 				grow(h("p", { class: "l1" }, item.kind + SEP + last.name), h("p", { class: "l2" }, clockTime(last.t, true))),
 				badge(item.end || "未结束", tone),
 			),
+			item.version ? h("p", {}, "脚本版本 " + item.version) : null,
 			item.steps.map(step => {
 				const size = step.bytes == null ? "" : step.bytes < 1e6 ? Math.ceil(step.bytes / 1000) + " KB" : (step.bytes / 1e6).toFixed(2) + " MB";
 				const detail = [step.name, size, step.status ? "HTTP " + step.status : ""].filter(Boolean).join(SEP);
@@ -482,8 +496,8 @@ export function client(boot) {
 		const rows = view.stages || [];
 		return card(
 			{ title: "阶段日志", hint: "仅本机保存，点开查看各阶段", action: linkButton("刷新", reloadStatus) },
-			rows.length ? list(rows.map(stageRow)) : h("div", { class: "empty" }, "还没有阶段日志"),
-			rows.length ? foot("未结束表示请求仍在处理，或中途停止。清除统计会一并删除日志。") : null,
+			rows.length ? list(rows.map(stageRow)) : h("div", { class: "empty" }, "还没有阶段日志。若上方已有新请求，请同步更新模块和脚本。"),
+			rows.length ? foot("完成表示脚本已备好回复，无法确认 Siri 是否显示。未结束表示仍在处理或中途停止。清除统计会一并删除日志。") : null,
 		);
 	};
 
@@ -961,6 +975,7 @@ export function client(boot) {
 
 	/** 换到另一个页面。草稿不受影响 */
 	function go(id) {
+		ui.answer = null;
 		ui.page = id;
 		renderChrome();
 		renderPage();
@@ -1035,6 +1050,7 @@ export function client(boot) {
 
 	/** 把接口返回的运行信息放进 view，并重画受影响的卡片（不动设置项，不打断正在输入的内容） */
 	function applyRuntime(result) {
+		ui.answer = null;
 		if (view.hasGif !== result.hasGif) {
 			view.hasGif = result.hasGif;
 			renderOne("image");

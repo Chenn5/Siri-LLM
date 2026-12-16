@@ -159,6 +159,8 @@ textarea[readonly]{color:var(--muted)}
 
 .row.log{align-items:flex-start;padding:10px 16px}
 .row.log .chip{margin-top:1px}
+.answer{padding:0 16px 12px}
+.answer>p:last-child{max-height:48vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.6;margin-top:6px;-webkit-user-select:text;user-select:text}
 .trace{padding:0 16px;font-variant-numeric:tabular-nums}
 .trace+.trace{border-top:1px solid var(--line)}
 .trace summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:11px 0}

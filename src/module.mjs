@@ -22,9 +22,11 @@ const WHAT = "把 Siri 的通用问答和画图改成用你自己的大模型，
 const MODELS = "支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI 兼容中转，设置面板里还能添加自己的服务商。";
 
 /** 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用） */
-const scriptUrl = scriptBase => name => {
+const scriptUrl = (scriptBase, version) => name => {
 	const file = `${MODULE_ID}.${name}.js`;
-	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}` : file;
+	if (!scriptBase) return file;
+	const url = `${scriptBase.replace(/\/+$/, "")}/${file}`;
+	return version ? `${url}?v=${version}` : url;
 };
 
 /** 图标地址：脚本前缀末尾的 /dist 换成 /docs/icon.png；前缀不是这个形状（或没给）就没有图标 */
@@ -37,7 +39,7 @@ const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? scriptBase.replac
  * @returns {string} 模块文件内容
  */
 export function renderModule({ version, date, scriptBase = "", requestLimit = -1, displayName = DISPLAY_NAME }) {
-	const at = scriptUrl(scriptBase);
+	const at = scriptUrl(scriptBase, version);
 	const icon = iconUrl(scriptBase);
 	const argument = ARGUMENTS.map(({ name }) => `${name}="{{{${name}}}}"`).join("&");
 	const defaults = ARGUMENTS.map(({ name, value }) => `${name}:"${value}"`).join(",");

@@ -6,6 +6,7 @@ import { DEFAULT_COMPOSE_PROMPT } from "../src/compose.mjs";
 import { defaultSystemPrompt } from "../src/config.mjs";
 import { FEATURES, describeFeatures } from "../src/features.mjs";
 import { publishImage } from "../src/image.mjs";
+import { rememberConversation } from "../src/session.mjs";
 import { readSettings } from "../src/settings.mjs";
 import { readStages, startStages } from "../src/stages.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
@@ -185,6 +186,22 @@ test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 �
 	assert.match(log[7].detail, /18 字/);
 	assert.equal(panel.section("最近请求").querySelector(".hint").textContent, "最近 8 条");
 	assert.equal(panel.tiles()["请求"].value, "25", "「请求」是累计次数，不受记录条数限制");
+});
+
+test("回看最近保存的回答只在点击时读取本机文字，收起后不在概览显示", async () => {
+	const panel = await openPanel({ seed: () => {
+		rememberConversation("a", [{ role: "user", parts: [{ type: "text", text: "测试提问" }] }, { role: "assistant", parts: [{ type: "text", text: "本机保存的赛事回答" }] }]);
+		recordRequest(record("chat", { version: "2.2.1" }));
+	} });
+	assert.doesNotMatch(panel.dump(), /本机保存的赛事回答/);
+	assert.match(panel.section("最近请求").textContent, /脚本 2\.2\.1/);
+	panel.cardButton("最近请求", "回看最近保存的回答").click();
+	await panel.settle();
+	assert.match(panel.section("最近请求").textContent, /本机保存的赛事回答/);
+	assert.doesNotMatch(panel.dump(), /测试提问/);
+	panel.cardButton("最近请求", "收起回答").click();
+	assert.doesNotMatch(panel.dump(), /本机保存的赛事回答/);
+	assert.equal(surge.calls.length, 0);
 });
 
 test("阶段日志：中断记录独立于最近请求，能刷新、展开和清除", async () => {

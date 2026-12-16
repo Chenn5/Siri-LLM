@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
-import { KEEP_CHARS, KEEP_MESSAGES, KEEP_MS, KEEP_PHOTO_CHARS, KEEP_SESSIONS, recallConversation, rememberConversation } from "../src/session.mjs";
+import { KEEP_CHARS, KEEP_MESSAGES, KEEP_MS, KEEP_PHOTO_CHARS, KEEP_SESSIONS, lastSavedAnswer, recallConversation, rememberConversation } from "../src/session.mjs";
 import { IMAGE_GONE } from "../src/siri.mjs";
 
 const say = (role, text) => ({ role, parts: [{ type: "text", text }] });
@@ -10,6 +10,15 @@ const stored = () => JSON.parse(surge.store.get("SiriZhiLianSessions"));
 const photo = chars => ({ type: "image", mime: "image/jpeg", data: "A".repeat(chars) });
 const withPhoto = (chars, text = "") => ({ role: "user", parts: text ? [photo(chars), { type: "text", text }] : [photo(chars)] });
 const GONE = { type: "text", text: IMAGE_GONE };
+
+test("回看只取最近保存的回答，不带提问和照片，一小时后失效", () => {
+	surge.reset();
+	assert.equal(lastSavedAnswer(), null);
+	rememberConversation("first", TALK, 100);
+	rememberConversation("second", [withPhoto(50000, "提问"), say("assistant", "最近的回答")], 200);
+	assert.deepEqual(lastSavedAnswer(300), { t: 200, text: "最近的回答" });
+	assert.equal(lastSavedAnswer(KEEP_MS + 200), null);
+});
 
 test("没存过的会话、存储里是坏数据：取回来都是空数组", () => {
 	surge.reset();
@@ -81,8 +90,47 @@ test("照片跟着存：追问时原样取回，位置和内容不变，不改�
 	const messages = [{ role: "user", parts: [{ type: "image", mime: "image/jpeg", data: "QUJDRA==" }] }, say("assistant", "一只猫"), say("user", "它几岁了"), say("assistant", "两岁左右")];
 	rememberConversation("sess_a", messages, 1);
 	assert.deepEqual(recallConversation("sess_a", 1), messages);
-	assert.ok(surge.store.get("SiriZhiLianSessions").includes("QUJDRA=="));
+	assert.ok(!surge.store.get("SiriZhiLianSessions").includes("QUJDRA=="));
+	const photo = stored().sess_a.messages[0].parts[0];
+	assert.equal(JSON.parse(surge.store.get("SiriZhiLianSessionPhoto_" + photo.ref)).data, "QUJDRA==");
 	assert.equal(messages[0].parts[0].type, "image");
+});
+
+test("纯文字新会话不读写其他会话的照片，追问复用原图，淘汰时清理", () => {
+	surge.reset();
+	const photos = [withPhoto(KEEP_PHOTO_CHARS, "识图"), say("assistant", "好的")];
+	rememberConversation("a", photos, 1);
+	const photoKey = "SiriZhiLianSessionPhoto_" + stored().a.messages[0].parts[0].ref;
+	const store = globalThis.$persistentStore;
+	const { read, write } = store;
+	const touched = [];
+	try {
+		store.read = key => { touched.push(key); return read(key); };
+		store.write = (value, key) => { touched.push(key); return write(value, key); };
+		assert.equal(rememberConversation("b", TALK, 2), true);
+		assert.deepEqual(recallConversation("b", 2), TALK);
+		assert.ok(touched.every(key => key === "SiriZhiLianSessions"));
+		assert.ok(surge.store.get("SiriZhiLianSessions").length < 1000);
+		const recalled = recallConversation("a", 3);
+		assert.deepEqual(recalled, photos);
+		assert.equal(rememberConversation("a", [...recalled, ...TALK], 3), true);
+		assert.deepEqual(touched.filter(key => key !== "SiriZhiLianSessions"), [photoKey]);
+	} finally {
+		Object.assign(store, { read, write });
+	}
+	rememberConversation("c", TALK, KEEP_MS + 4);
+	assert.ok(!surge.store.get(photoKey));
+});
+
+test("照片缓存缺失时追问保留文字，已有的内嵌照片在对话保存时分开", () => {
+	surge.reset();
+	const messages = [withPhoto(4000, "你好"), say("assistant", "照片")];
+	surge.store.set("SiriZhiLianSessions", JSON.stringify({ old: { t: 1, messages } }));
+	assert.deepEqual(recallConversation("old", 2), messages);
+	rememberConversation("new", TALK, 3);
+	assert.deepEqual(recallConversation("old", 3), messages);
+	surge.store.delete("SiriZhiLianSessionPhoto_" + stored().old.messages[0].parts[0].ref);
+	assert.deepEqual(recallConversation("old", 4)[0].parts, [GONE, { type: "text", text: "你好" }]);
 });
 
 test("照片合计有上限：从最新的往回留，放不下的换成一句说明；各段对话合起来算，纯文字的对话不占额度", () => {

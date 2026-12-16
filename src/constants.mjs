@@ -5,6 +5,8 @@
 /** 配置文件、脚本和设备存储共用的标识。 */
 export const MODULE_ID = "SiriZhiLian";
 export const DISPLAY_NAME = "Siri 智联";
+/** 版本号：打包时由 esbuild 换成 package.json 里的值（见 bundle-options.mjs）；直接运行源码（测试、本地预览）时没有，面板里显示「开发版」 */
+export const VERSION = typeof __SIRI_ZHILIAN_VERSION__ === "undefined" ? "" : __SIRI_ZHILIAN_VERSION__;
 
 /** 每次请求新带入的图片总量，按原文件字节数计算。 */
 export const MAX_INPUT_IMAGE_BYTES = 18_000_000;

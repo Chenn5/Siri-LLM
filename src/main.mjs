@@ -269,19 +269,21 @@ export async function run() {
 			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started);
 		}
 		const ms = Date.now() - started;
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources });
-		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {
 			stage("保存对话");
 			// 模型看不见照片就不存：存了也用不上，还占着本地存储
 			const talk = cfg.vision ? messages : stripImages(messages, IMAGE_GONE);
-			rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }]);
+			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }]);
+			if (!saved) stage("会话未能保存");
 		}
 
 		const continueUrl = cfg.site || FALLBACK_SITE;
+		stage("打包 Siri 回复");
 		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
-		stage(outcome.ok ? "已生成回复" : "返回错误提示", { end: outcome.ok ? "完成" : "失败" });
+		const trace = stage(outcome.ok ? "回复已打包" : "错误提示已打包", { end: outcome.ok ? "完成" : "失败" });
+		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources }, trace);
+		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 		finish({ response: { status: 200, headers: SSE_HEADERS, body } });
 	} catch (error) {
 		stage("脚本异常", { end: "失败" });

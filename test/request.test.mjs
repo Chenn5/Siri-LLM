@@ -930,7 +930,9 @@ test("追问：之前发过的照片跟着带上，模型接着看图回答；�
 	const first = await trigger({ args: relayArgs(up), body: siriBody([IMG, { type: "text", text: "这是什么" }]) });
 	await trigger({ args: relayArgs(up), url: FOLLOW_UP(created(first.frames)), body: followUp("它几岁了") });
 	assert.deepEqual(talkOf(up.requests[1]), [said("user", [IMG, { type: "text", text: "这是什么" }]), said("assistant", "一只猫"), said("user", "它几岁了")]);
-	assert.ok(surge.store.get("SiriZhiLianSessions").includes("QUJDRA=="));
+	const stored = JSON.parse(surge.store.get("SiriZhiLianSessions"))[created(first.frames)];
+	const photo = stored.messages[0].parts.find(part => part.type === "image");
+	assert.equal(JSON.parse(surge.store.get("SiriZhiLianSessionPhoto_" + photo.ref)).data, "QUJDRA==");
 });
 
 test("视觉智能的追问：请求里只有新的一句话（抓包如此），照片从存下的前文里带上，识图提示词照用", async t => {

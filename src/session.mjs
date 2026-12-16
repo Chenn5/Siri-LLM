@@ -1,3 +1,4 @@
+import { randomHex } from "./bytes.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { log } from "./log.mjs";
@@ -5,13 +6,16 @@ import { IMAGE_GONE } from "./siri.mjs";
 
 /** 追问的请求里只有新的一句话，前文要自己记：回答之后把对话存下来，追问时按会话号取回 */
 const KEY = MODULE_ID + "Sessions";
+const photoKey = ref => MODULE_ID + "SessionPhoto_" + ref;
+// 追问时，同一张已取回的照片可以沿用原存储位置。
+const loadedPhotos = new WeakMap();
 /** 一段对话隔多久没有后续就忘掉（千问自己的会话十分钟过期，这里放宽一些） */
 export const KEEP_MS = 60 * 60 * 1000;
 /** 最多记几段对话；每段最多几条消息、几个字（存储是整块读写，不能让它一直长） */
 export const KEEP_SESSIONS = 6;
 export const KEEP_MESSAGES = 24;
 export const KEEP_CHARS = 24_000;
-/** 照片（base64）合计最多留几个字符：Surge 单个存储值最大 4MB，要给文字留足余量 */
+/** 所有会话的追问照片共用 240 万个 Base64 字符的额度。 */
 export const KEEP_PHOTO_CHARS = 2_400_000;
 
 /** 读出所有已存的对话 { 会话号: { t: 最后一次回答的时间, messages } }；没有或坏了都当作空 */
@@ -36,17 +40,52 @@ function fit(messages) {
 function thinPhotos(entries, room) {
 	const thin = part => {
 		if (part.type !== "image") return part;
-		if (part.data.length > room) return { type: "text", text: IMAGE_GONE };
-		room -= part.data.length;
-		return part;
+		const chars = part.chars ?? part.data.length;
+		if (chars > room) return { type: "text", text: IMAGE_GONE };
+		room -= chars;
+		return loadedPhotos.get(part) ?? part;
 	};
 	const thinMessages = messages => messages.reduceRight((kept, message) => [{ ...message, parts: message.parts.map(thin) }, ...kept], []);
 	return entries.reduceRight((kept, [id, entry]) => [[id, { ...entry, messages: thinMessages(entry.messages) }], ...kept], []);
 }
 
-/** 写进本地存储；没写进去就抛错 */
-function save(entries) {
-	if (Storage.setItem(KEY, Object.fromEntries(entries)) === false) throw new Error("写入本地存储失败");
+/** 会话只存照片位置和大小。新对话无需读取、解析或重写其他对话的照片。 */
+function save(entries, previous) {
+	const unused = new Set();
+	for (const entry of Object.values(previous)) {
+		if (!Array.isArray(entry?.messages)) continue;
+		for (const message of entry.messages) for (const part of message.parts) if (part.ref) unused.add(part.ref);
+	}
+	const written = [];
+	const cache = part => {
+		if (part.type !== "image") return part;
+		if (part.ref) {
+			unused.delete(part.ref);
+			return part;
+		}
+		const ref = randomHex(16);
+		if (Storage.setItem(photoKey(ref), { data: part.data }) === false) return { type: "text", text: IMAGE_GONE };
+		written.push(ref);
+		return { type: "image", mime: part.mime, chars: part.data.length, ref };
+	};
+	try {
+		for (const [, entry] of entries) for (const message of entry.messages) message.parts = message.parts.map(cache);
+		if (Storage.setItem(KEY, Object.fromEntries(entries)) === false) throw new Error("写入本地存储失败");
+	} catch (error) {
+		for (const ref of written) Storage.removeItem(photoKey(ref));
+		throw error;
+	}
+	for (const ref of unused) Storage.removeItem(photoKey(ref));
+}
+
+/** 只恢复当前会话里的照片，缓存丢失时保留文字前文。 */
+function restore(part) {
+	if (part.type !== "image" || !part.ref) return part;
+	const data = Storage.getItem(photoKey(part.ref))?.data;
+	if (!data) return { type: "text", text: IMAGE_GONE };
+	const image = { type: "image", mime: part.mime, data };
+	loadedPhotos.set(image, part);
+	return image;
 }
 
 /**
@@ -57,7 +96,17 @@ function save(entries) {
  */
 export function recallConversation(id, now = Date.now()) {
 	const entry = readSessions()[id];
-	return Array.isArray(entry?.messages) && now - entry.t < KEEP_MS ? entry.messages : [];
+	if (!Array.isArray(entry?.messages) || !(now - entry.t < KEEP_MS)) return [];
+	return entry.messages.map(message => ({ ...message, parts: message.parts.map(restore) }));
+}
+
+/** 仅在面板主动回看时读取最近一段会话的末条回答，无需恢复照片。 */
+export function lastSavedAnswer(now = Date.now()) {
+	const latest = Object.values(readSessions()).filter(entry => Array.isArray(entry?.messages) && now - entry.t < KEEP_MS).sort((a, b) => b.t - a.t)[0];
+	const last = latest?.messages.at(-1);
+	if (last?.role !== "assistant") return null;
+	const text = last.parts.filter(part => part.type === "text").map(part => part.text).join("\n");
+	return text ? { t: latest.t, text } : null;
 }
 
 /**
@@ -72,14 +121,15 @@ export function recallConversation(id, now = Date.now()) {
 export function rememberConversation(id, messages, now = Date.now()) {
 	try {
 		const kept = fit(messages);
-		const others = Object.entries(readSessions()).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
+		const previous = readSessions();
+		const others = Object.entries(previous).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
 		if (kept.length) others.push([id, { t: now, messages: kept }]);
 		const entries = others.slice(-KEEP_SESSIONS);
 		try {
-			save(thinPhotos(entries, KEEP_PHOTO_CHARS));
+			save(thinPhotos(entries, KEEP_PHOTO_CHARS), previous);
 		} catch {
 			// 带着照片存不进去：只存文字，追问时至少还有文字前文
-			save(thinPhotos(entries, 0));
+			save(thinPhotos(entries, 0), previous);
 		}
 		return true;
 	} catch (error) {

@@ -132,6 +132,7 @@ export const describeEntry = entry => ({
 	chars: entry.chars ?? 0,
 	label: entry.label ?? "",
 	model: entry.model ?? "",
+	...(entry.version && { version: entry.version }),
 	error: entry.error ?? "",
 	...(entry.warning && { warning: entry.warning }),
 	...(entry.search && { search: entry.search }),
