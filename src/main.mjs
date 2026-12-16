@@ -1,4 +1,5 @@
 import { secondsLeft } from "./budget.mjs";
+import { parseImageJSON } from "./bytes.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { DISPLAY_NAME, MAX_INPUT_IMAGE_BYTES } from "./constants.mjs";
@@ -11,6 +12,7 @@ import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
 import { recallConversation, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
+import { startStages } from "./stages.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
 import { recordPass, recordRequest } from "./state.mjs";
 import { noVisionText, visionSummary } from "./vision.mjs";
@@ -55,7 +57,7 @@ const notifyPassThrough = (subtitle, body) => notify(DISPLAY_NAME, subtitle, bod
  */
 function readRequest(raw, headers) {
 	try {
-		const body = typeof raw === "string" ? JSON.parse(raw) : raw;
+		const body = typeof raw === "string" ? parseImageJSON(raw) : raw;
 		log.debug("Siri 请求结构：", JSON.stringify(describeShape(body)));
 		const format = { ...detectRequest(body), feature: identifyFeature(headerOf(headers, "user-agent"), body) };
 		// 只有 Siri 的话是语音转写出来的，才需要去掉「问千问」这类唤起说法；写作工具里是打字输入的要求，视觉智能是照片
@@ -115,8 +117,9 @@ async function drawImage(cfg, messages, call, replyText, left) {
 	if (left() < MIN_SECONDS) return fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
 	try {
 		const image = call.arguments?.animated === true && cfg.image.gif ? { ...cfg.image, extra: cfg.image.gif } : cfg.image;
-		const { bytes, b64 } = await generateImage(image, prompt, { timeout: left(), policy: cfg.policy });
-		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes, b64, image.extra.output_format), prompt } };
+		cfg.stage("模型请求绘图", { kind: "绘图" });
+		const data = await generateImage(image, prompt, { timeout: left(), policy: cfg.policy, stage: cfg.stage });
+		return { ok: true, kind: "image", text: caption, image: { ...publishImage(data, image.extra.output_format, cfg.stage), prompt } };
 	} catch (error) {
 		return fail(reasonOf(error));
 	}
@@ -226,6 +229,7 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
  * @returns {Promise<void>} `$done` 被调用后结束
  */
 export async function run() {
+	const stage = startStages("Siri");
 	let finished = false;
 	const finish = payload => {
 		if (finished) return;
@@ -233,10 +237,12 @@ export async function run() {
 		complete(payload);
 	};
 	try {
+		stage("解析请求");
 		const args = loadArgs();
 		setLogLevel(args.LogLevel);
 		const request = readRequest(globalThis.$request?.body, globalThis.$request?.headers);
 		if (!request) {
+			stage("未识别请求", { end: "放行" });
 			log.warn("请求体不是预期的 Siri 格式，已原样放行");
 			notifyPassThrough("请求格式看不懂，已交给千问", lines("这条请求不是预期的 Siri 对话，没有用你的模型。", "把日志等级调到 DEBUG 再问一次，日志里会有请求的结构。"));
 			return finish({});
@@ -244,17 +250,20 @@ export async function run() {
 
 		const { mode, contentKey, feature } = request;
 		if (!isEnabled(args, feature)) {
+			stage("未开启接管", { kind: ACTION[feature], end: "放行" });
 			log.info(`${FEATURE_NAMES[feature]}已在设置里关闭，原样放行`);
 			recordPass(feature);
 			return finish({});
 		}
+		const bytes = inputImageBytes(request.messages);
+		stage(bytes ? "收到图片" : "收到文字", { kind: ACTION[feature], bytes: bytes || undefined });
 		const { session, messages } = openSession(globalThis.$request?.url, request.messages);
-		const cfg = resolveConfig(args);
+		const cfg = { ...resolveConfig(args), stage };
 		const started = Date.now();
 		let outcome;
 		if (!cfg.ok) {
 			outcome = { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
-		} else if (inputImageBytes(request.messages) > MAX_INPUT_IMAGE_BYTES) {
+		} else if (bytes > MAX_INPUT_IMAGE_BYTES) {
 			outcome = failure(cfg, `本次图片合计超过 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB，请压缩图片或分次发送。`);
 		} else {
 			outcome = await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started);
@@ -264,6 +273,7 @@ export async function run() {
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {
+			stage("保存对话");
 			// 模型看不见照片就不存：存了也用不上，还占着本地存储
 			const talk = cfg.vision ? messages : stripImages(messages, IMAGE_GONE);
 			rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }]);
@@ -271,8 +281,10 @@ export async function run() {
 
 		const continueUrl = cfg.site || FALLBACK_SITE;
 		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
+		stage(outcome.ok ? "已生成回复" : "返回错误提示", { end: outcome.ok ? "完成" : "失败" });
 		finish({ response: { status: 200, headers: SSE_HEADERS, body } });
 	} catch (error) {
+		stage("脚本异常", { end: "失败" });
 		log.error(reasonOf(error));
 		// 已经交出响应之后才出的错，请求并没有放行，不用通知
 		if (!finished) notifyPassThrough("脚本出错，请求已交给千问", lines(`原因：${safeReason(error)}`, `详细情况看 ${APP} 的日志。`));

@@ -352,6 +352,61 @@ test("画图成功后图片放得进 Loon / Stash 的存储（超过 5 张时旧
 	}
 });
 
+test("Shadowrocket：连续纯文字和语音转写对话只发送文本，阶段日志保持八条", async t => {
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "可以听到" }] }] } }),
+	});
+	t.after(() => up.close());
+	const env = createShadowrocket();
+	env.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(env, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare" });
+	for (let i = 0; i < 12; i++) {
+		const query = "能听到吗" + i;
+		const body = JSON.stringify(siriBody([{ type: "text", text: (i % 2 ? "嘿 Siri，问千问，" : "") + query }]));
+		const result = await run(env, "SiriZhiLian.request.js", { body, headers: { "User-Agent": "Siri (iPhone - Version 27.3.0)" } });
+		assert.equal(joinDeltas(parseFrames(result.response.body)).json.content, "可以听到");
+		assert.deepEqual(up.requests.at(-1).body.input[0].content, [{ type: "input_text", text: query }]);
+	}
+	assert.equal(up.requests.length, 12);
+	const stages = JSON.parse(env.store.get("SiriZhiLianStages"));
+	assert.equal(stages.length, 8);
+	assert.ok(stages.every(row => row.end === "完成" && row.steps[1].name === "收到文字"));
+	assert.ok(![...env.store.keys()].some(key => key.startsWith("SiriZhiLianImage_")));
+});
+
+test("Shadowrocket：识图尚未返回时重开面板，能看到最后写入的阶段，不泄露请求内容", async () => {
+	const env = createShadowrocket();
+	saveSettings(env, { Provider: "openai", OpenAIKey: "fake-secret-local-key" });
+	let finish;
+	env.globals.$httpClient.post = (_, callback) => { finish = callback; };
+	const body = JSON.stringify(visionBody([{ type: "image_url", image_url: { url: "data:image/jpeg;base64,QUJDRA==" } }]));
+	const pending = run(env, "SiriZhiLian.request.js", { body });
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(typeof finish, "function");
+	const snapshot = createShadowrocket();
+	for (const [key, value] of env.store) snapshot.store.set(key, value);
+	const origin = "https://" + OAUTH_HOST;
+	const entry = await run(snapshot, "SiriZhiLian.web.js", { url: origin + ENTRY_PATH, method: "GET" });
+	const token = new URL(entry.response.headers.Location).searchParams.get("t");
+	const state = await run(snapshot, "SiriZhiLian.web.js", {
+		url: origin + PANEL_PATH + "api/state", headers: { "X-SiriZhiLian-Token": token }, body: "{}",
+	});
+	const view = JSON.parse(state.response.body);
+	assert.deepEqual(view.history, []);
+	const [trace] = view.stages;
+	assert.equal(trace.kind, "视觉");
+	assert.equal(trace.end, undefined);
+	assert.equal(trace.steps.at(-1).name, "发起模型请求");
+	assert.equal(trace.steps.find(step => step.bytes).bytes, 4);
+	assert.ok(!/QUJDRA|fake-secret|https:|jpeg|base64/i.test(JSON.stringify(trace)));
+	finish(null, { status: 400, headers: {} }, JSON.stringify({ error: { message: "private-error" } }));
+	await pending;
+	const [failed] = JSON.parse(env.store.get("SiriZhiLianStages"));
+	assert.equal(failed.end, "失败");
+	assert.equal(failed.steps.find(step => step.status).status, 400);
+	assert.ok(!JSON.stringify(failed).includes("private-error"));
+});
+
 test("Shadowrocket：Siri 对话中 18 MB 原图和提问完整到达 Responses，大图不写入追问缓存", async t => {
 	const up = await startFakeProvider({
 		chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "已收到图片" }] }] } }),
@@ -374,6 +429,11 @@ test("Shadowrocket：Siri 对话中 18 MB 原图和提问完整到达 Responses�
 	assert.ok(image.image_url === url, "图片内容与 MIME 类型原样保留");
 	assert.equal(text.text, "看看这张图");
 	assert.ok(rocket.store.get("SiriZhiLianSessions").length < 4000);
+	const [trace] = JSON.parse(rocket.store.get("SiriZhiLianStages"));
+	assert.equal(trace.end, "完成");
+	assert.equal(trace.steps.find(step => step.bytes).bytes, 18_000_000);
+	assert.ok(!JSON.stringify(trace).includes("看看这张图"));
+	assert.ok(JSON.stringify(trace).length < 1200);
 });
 
 test("Shadowrocket：视觉智能单图或对话多图合计超出 1 字节时说明原因，不请求上游", async () => {
@@ -417,6 +477,12 @@ test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能�
 	const served = await run(rocket, "SiriZhiLian.image.js", { url, method: "GET" });
 	assert.equal(served.response.headers["Content-Type"], "image/png");
 	assert.ok(Buffer.from(served.response.body).equals(Buffer.from(png)));
+	const [download, generation] = JSON.parse(rocket.store.get("SiriZhiLianStages"));
+	assert.deepEqual([download.kind, download.end, download.steps.at(-1).bytes], ["取图", "完成", 18_000_000]);
+	assert.equal(generation.kind, "绘图");
+	assert.ok(generation.steps.some(step => step.name === "收到绘图响应" && step.status === 200));
+	assert.ok(generation.steps.some(step => step.name === "缓存生成图片"));
+	assert.ok(!JSON.stringify(generation).includes("ink landscape"));
 });
 
 test("Shadowrocket 的 Responses 工具支持按需和固定 GIF，Siri 原样取回九帧动图", async t => {

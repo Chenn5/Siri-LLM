@@ -31,23 +31,24 @@ const scriptUrl = scriptBase => name => {
 const iconUrl = scriptBase => (/\/dist\/*$/.test(scriptBase) ? scriptBase.replace(/\/dist\/*$/, "/docs/icon.png") : "");
 
 /**
- * 生成 Surge 模块（.sgmodule）的文本。
- * @param {{version:string,date:string,scriptBase?:string}} options
+ * 生成 Shadowrocket / Surge 模块（.sgmodule）。主版由脚本按图片原始字节数限额，4 MiB 对照版复用 2.0 的请求体上限。
+ * @param {{version:string,date:string,scriptBase?:string,requestLimit?:number,displayName?:string}} options
  *   scriptBase 为空时脚本用相对路径（模块和脚本放在 Surge 配置目录里用）；填网址前缀时脚本从网上下载。
  * @returns {string} 模块文件内容
  */
-export function renderModule({ version, date, scriptBase = "" }) {
+export function renderModule({ version, date, scriptBase = "", requestLimit = -1, displayName = DISPLAY_NAME }) {
 	const at = scriptUrl(scriptBase);
 	const icon = iconUrl(scriptBase);
 	const argument = ARGUMENTS.map(({ name }) => `${name}="{{{${name}}}}"`).join("&");
 	const defaults = ARGUMENTS.map(({ name, value }) => `${name}:"${value}"`).join(",");
 	const descriptions = ARGUMENTS.map(({ name, desc }) => `${name}: ${desc.join("\\n")}`).join("\\n\\n");
 	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout, logOnly }) => {
-		const options = ["type=http-request", `pattern=${pattern}`, ...(body ? ["requires-body=1", `max-size=${body}`] : []), ...(binary ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview", `script-path=${at(name)}`];
+		const maxSize = name === "request" ? requestLimit : body;
+		const options = ["type=http-request", `pattern=${pattern}`, ...(body ? ["requires-body=1", `max-size=${maxSize}`] : []), ...(binary ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview", `script-path=${at(name)}`];
 		return `${MODULE_ID}.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
 	});
 	return [
-		`#!name = ${DISPLAY_NAME}`,
+		`#!name = ${displayName}`,
 		`#!desc = ${WHAT}\\n${MODELS}\\n密钥和模型名可以在模块参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。\\n状态看 Surge 的面板。`,
 		`#!author = ${AUTHOR}`,
 		"#!category = AI",

@@ -11,6 +11,29 @@ const text = t => ({ role: "user", parts: [{ type: "text", text: t }] });
 const image = { type: "image", mime: "image/jpeg", data: "QUJD" };
 const relay = extra => resolveConfig({ Provider: "relay", RelayModel: "m-1", RelayKey: "k-1", ...extra });
 
+test("大图请求：三种接口里保留多图顺序、中文、表情、转义和自定义参数", () => {
+	const a = { ...image, data: "/+ab".repeat(20000) };
+	const b = { ...image, data: "QWE+".repeat(20000) + "AQ==" };
+	const note = '对比这张图和上图，"文件" 🐧\n路径 C:\\photo';
+	const messages = [{ role: "user", parts: [a, text(note).parts[0], image, b] }];
+	const snapshot = JSON.stringify(messages);
+	for (const format of ["responses", "openai", "anthropic"]) {
+		const cfg = { ...relay({ RelayURL: "https://test.invalid/v1" }), format, body: { custom: note } };
+		const { body } = buildRequest(cfg, "系统", messages);
+		assert.ok(!/[^\x00-\x7f]/.test(body));
+		const parsed = JSON.parse(body);
+		assert.equal(parsed.custom, note);
+		const content = (parsed.input ?? parsed.messages).at(-1).content;
+		assert.equal(content[1].text, note);
+		for (const [index, value] of [[0, a.data], [2, image.data], [3, b.data]]) {
+			const part = content[index];
+			if (format === "anthropic") assert.ok(part.source.data === value);
+			else assert.ok((part.image_url.url ?? part.image_url) === "data:image/jpeg;base64," + value);
+		}
+	}
+	assert.ok(JSON.stringify(messages) === snapshot);
+});
+
 test("endpoint：补路径、去重复斜杠、已经是完整接口就原样用", () => {
 	assert.equal(endpoint("https://a.com/v1", "/chat/completions"), "https://a.com/v1/chat/completions");
 	assert.equal(endpoint("https://a.com/v1/", "/chat/completions"), "https://a.com/v1/chat/completions");

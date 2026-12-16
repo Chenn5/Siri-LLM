@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "../src/bytes.mjs";
-import { fakeJpeg, fakePng, fakeWebp } from "./helpers.mjs";
+import { base64ToBytes, bytesToBase64, describeImage, imageByteLength, parseImageJSON, randomHex } from "../src/bytes.mjs";
+import { fakeJpeg, fakePng, fakeWebp, penguinGif } from "./helpers.mjs";
+
+test("按需读取 Base64 中的图片尺寸和 GIF 帧数，与直接解析原图一致", () => {
+	for (const bytes of [fakePng(123, 456), fakeJpeg(999, 610), penguinGif(), ...["VP8 ", "VP8L", "VP8X"].map(kind => fakeWebp(kind, 501, 257))]) {
+		const b64 = Buffer.from(bytes).toString("base64");
+		assert.equal(imageByteLength(b64), bytes.length);
+		assert.deepEqual(describeImage(b64), describeImage(bytes));
+	}
+});
+
+test("大图 JSON 保留其他字段、多个图片值和转义，拒绝截断的 JSON", () => {
+	const b64 = "/a+b".repeat(20000);
+	for (const body of [
+		{ data: [{ b64_json: b64 }, { b64_json: "QQ==" }], note: "带图的文字" },
+		{ candidates: [{ content: { parts: [{ inlineData: { data: b64 } }] } }] },
+		{ image_url: { url: "data:image/jpeg;base64," + b64 } },
+	]) {
+		const raw = JSON.stringify(body);
+		assert.deepEqual(parseImageJSON(raw), body);
+		assert.deepEqual(parseImageJSON(raw.replaceAll("/", "\\/")), body);
+		assert.throws(() => parseImageJSON(raw.slice(0, -1)), SyntaxError);
+	}
+});
 
 test("base64：各种长度（含补位、跨 3000 字节分段）的编码与 Node 的 Buffer 一致，且能还原", () => {
 	for (const length of [0, 1, 2, 3, 4, 5, 100, 2999, 3000, 3001, 3002, 3003, 7000]) {

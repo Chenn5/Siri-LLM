@@ -1,7 +1,7 @@
 import { describeAccount } from "./account.mjs";
 import { ARGUMENTS } from "./arguments.mjs";
 import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
-import { bytesToBase64 } from "./bytes.mjs";
+import { bytesToBase64, imageByteLength } from "./bytes.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "./compose.mjs";
 import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfig } from "./config.mjs";
 import { USER_AGENT } from "./constants.mjs";
@@ -16,6 +16,7 @@ import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mj
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { loadImage, readState, recordTest, resetStats } from "./state.mjs";
+import { readStages, startStages } from "./stages.mjs";
 import { testModel } from "./test-model.mjs";
 import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
 
@@ -150,6 +151,7 @@ export function buildView() {
 		stats,
 		hasGif: Boolean(state.images?.some(entry => entry.frames > 1)),
 		history: records.map(describeEntry),
+		stages: readStages(),
 		config: summarize(cfg, resolveImageConfig(args)),
 		status: {
 			test: test ? describeTest(test) : "",
@@ -259,12 +261,15 @@ async function draw({ values, prompt }) {
 	const text = (typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "") || (image.extra.output_format === "gif" ? GIF_PROMPT : DRAW_PROMPT);
 	const started = Date.now();
 	const base = { label: image.label, model: image.model };
+	const stage = startStages("面板试画");
 	try {
-		const { bytes, b64 } = await generateImage(image, text, { timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
-		// 和 Siri 里画图走同样的检查，面板上能看到的才是真正能用的
-		const info = inspectImage(bytes, image.extra.output_format);
-		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, frames: info.frames, size: bytes.length, b64: b64 ?? bytesToBase64(bytes) };
+		const data = await generateImage(image, text, { stage, timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
+		const info = inspectImage(data, image.extra.output_format);
+		const b64 = typeof data === "string" ? data : bytesToBase64(data);
+		stage("预览已准备", { end: "完成" });
+		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, frames: info.frames, size: imageByteLength(data), b64 };
 	} catch (error) {
+		stage("试画失败", { end: "失败" });
 		return { ok: false, ...base, ms: Date.now() - started, error: failureText(error) };
 	}
 }

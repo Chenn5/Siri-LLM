@@ -1,9 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { surge } from "./surge-global.mjs";
+import { readStages, startStages } from "../src/stages.mjs";
 import { CHUNK_CHARS, KEEP_HISTORY, MAX_CHUNKS, loadImage, readState, recordPass, recordRequest, recordTest, resetStats, saveBalance, saveImage } from "../src/state.mjs";
 
 const ID = "a".repeat(32);
+
+test("阶段日志只保留最近八次，交错请求各自记录，写入失败不影响业务", () => {
+	surge.reset();
+	for (let i = 0; i < 9; i++) startStages("视觉")("已生成回复", { end: "完成" });
+	const first = startStages("对话");
+	const second = startStages("取图");
+	first("发起模型请求");
+	second("读取并解码缓存");
+	first("收到模型响应", { status: 200 });
+	const rows = readStages();
+	assert.equal(rows.length, 8);
+	assert.deepEqual(rows[0].steps.map(s => s.name), ["发起模型请求", "收到模型响应"]);
+	assert.equal(rows[1].kind, "取图");
+	const write = globalThis.$persistentStore.write;
+	try {
+		globalThis.$persistentStore.write = () => { throw new Error("存储不可用"); };
+		assert.doesNotThrow(() => first("已生成回复", { end: "完成" }));
+	} finally {
+		globalThis.$persistentStore.write = write;
+	}
+});
 const imageKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriZhiLianImage_")).sort();
 const GROUPS = ["QUJD", "REVG", "R0hJ", "SktM", "TU5P", "UFFS", "U1RV", "VldY"];
 /** 凑一段 chunks 块的 base64：每块内容不同（好查拼接顺序），最后一块不满 */

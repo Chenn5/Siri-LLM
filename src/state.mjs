@@ -1,6 +1,8 @@
+import { base64ByteLength, bytesToBase64, decodeBase64Into } from "./bytes.mjs";
 import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { APP } from "./platform.mjs";
+import { clearStages } from "./stages.mjs";
 
 /** 持久化键名：请求脚本写入，面板脚本读取（Surge 里不同脚本共享数据必须用同一个显式键名） */
 const KEY = MODULE_ID;
@@ -8,6 +10,7 @@ const KEY = MODULE_ID;
 const IMAGE_PREFIX = MODULE_ID + "Image_";
 /** 每块 b64 的字符数（4 的倍数）。Surge 单个存储值最大 4MB，留足余量 */
 export const CHUNK_CHARS = 3_000_000;
+const CHUNK_BYTES = CHUNK_CHARS / 4 * 3;
 /** 一张图最多拆几块 */
 export const MAX_CHUNKS = 8;
 /** 本地最多留几张图、所有图加起来最多几块 */
@@ -75,6 +78,7 @@ export function recordTest({ ok, ms, provider, model, error }) {
 
 /** 清除累计次数、放行次数、请求记录、最近一次请求和测试结果（余额缓存和已生成的图片不动） */
 export function resetStats() {
+	clearStages();
 	patchState({ ok: 0, fail: 0, passed: 0, last: undefined, test: undefined, history: undefined });
 }
 
@@ -89,13 +93,15 @@ export function saveBalance(balance) {
 const chunkKey = (id, index) => `${IMAGE_PREFIX}${id}${index ? `_${index}` : ""}`;
 
 /** 把图片按块存进 Surge 本地存储（有一块写失败就撤回已写的），再按张数和块数淘汰最旧的 */
-export function saveImage({ id, mime, b64, frames }) {
-	const parts = Math.max(1, Math.ceil(b64.length / CHUNK_CHARS));
+export function saveImage({ id, mime, b64, bytes, frames }) {
+	const parts = Math.max(1, Math.ceil(bytes ? bytes.length / CHUNK_BYTES : b64.length / CHUNK_CHARS));
 	const written = [];
 	try {
 		for (let index = 0; index < parts; index++) {
 			const key = chunkKey(id, index);
-			const piece = b64.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
+			const piece = bytes
+				? bytesToBase64(bytes.subarray(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES))
+				: b64.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
 			written.push(key);
 			if (Storage.setItem(key, index ? { b64: piece } : { mime, b64: piece, ...(parts > 1 && { parts }) }) === false) throw new Error(`图片没能写进 ${APP} 本地存储。`);
 		}
@@ -113,11 +119,27 @@ export function saveImage({ id, mime, b64, frames }) {
 	patchState({ images: kept });
 }
 
-/** 读回之前存的图片（把各块拼起来）；找不到、缺块或内容坏了返回 null */
-export function loadImage(id) {
-	const head = Storage.getItem(chunkKey(id, 0));
+/** Siri 取图时直接按块写入最终字节数组，只有面板预览才需要完整的 Base64。 */
+export function loadImage(id, { binary = false } = {}) {
+	let head = Storage.getItem(chunkKey(id, 0));
 	const parts = head?.parts ?? 1;
 	if (typeof head?.b64 !== "string" || !Number.isInteger(parts) || parts < 1 || parts > MAX_CHUNKS) return null;
+	if (binary) {
+		const mime = head.mime;
+		// 尾块决定总长度，先把它写到末尾，后续每次只保留当前块。
+		let tail = parts === 1 ? head.b64 : Storage.getItem(chunkKey(id, parts - 1))?.b64;
+		if (typeof tail !== "string") return null;
+		const bytes = new Uint8Array((parts - 1) * CHUNK_BYTES + base64ByteLength(tail));
+		decodeBase64Into(tail, bytes, (parts - 1) * CHUNK_BYTES);
+		tail = null;
+		for (let index = 0; index < parts - 1; index++) {
+			const piece = index === 0 ? head.b64 : Storage.getItem(chunkKey(id, index))?.b64;
+			if (typeof piece !== "string") return null;
+			if (decodeBase64Into(piece, bytes, index * CHUNK_BYTES) !== CHUNK_BYTES) return null;
+			head = null;
+		}
+		return { mime, bytes };
+	}
 	const pieces = [head.b64];
 	for (let index = 1; index < parts; index++) {
 		const piece = Storage.getItem(chunkKey(id, index))?.b64;

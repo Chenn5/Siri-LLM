@@ -7,6 +7,7 @@ import { defaultSystemPrompt } from "../src/config.mjs";
 import { FEATURES, describeFeatures } from "../src/features.mjs";
 import { publishImage } from "../src/image.mjs";
 import { readSettings } from "../src/settings.mjs";
+import { readStages, startStages } from "../src/stages.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
 import { DEFAULT_VISION_PROMPT } from "../src/vision.mjs";
 import { client } from "../src/web-client.mjs";
@@ -45,7 +46,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	const panel = await openPanel({ args: { ...RELAY, RelayKey: secret } });
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
 	assert.equal(panel.page(), "概览");
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求", "阶段日志"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
 	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-SiriZhiLian-Token": "abc123" }, method: "POST", credentials: "omit" });
@@ -186,6 +187,29 @@ test("概览：「最近请求」只列最近的 8 条（记录里最多存 20 �
 	assert.equal(panel.tiles()["请求"].value, "25", "「请求」是累计次数，不受记录条数限制");
 });
 
+test("阶段日志：中断记录独立于最近请求，能刷新、展开和清除", async () => {
+	let step;
+	const panel = await openPanel({ seed: () => {
+		step = startStages("视觉");
+		step("收到图片", { bytes: 18_000_000 });
+		step("发起模型请求");
+	} });
+	const logs = () => panel.section("阶段日志");
+	assert.match(panel.section("最近请求").textContent, /还没有请求/);
+	assert.match(logs().querySelector("summary").textContent, /视觉.*发起模型请求.*未结束/);
+	assert.match(logs().querySelector("details").textContent, /18\.00 MB/);
+	step("收到模型响应", { status: 200 });
+	step("已生成回复", { end: "完成" });
+	panel.cardButton("阶段日志", "刷新").click();
+	await panel.settle();
+	assert.match(logs().textContent, /已生成回复.*完成.*HTTP 200/);
+	panel.cardButton("维护", "清除统计").click();
+	panel.answer("清除");
+	await panel.settle();
+	assert.deepEqual(readStages(), []);
+	assert.match(logs().textContent, /还没有阶段日志/);
+});
+
 test("概览：「接管状态」列出四类请求现在开没开（按已保存的）；点「管理」去接管页", async () => {
 	const panel = await openPanel({ args: { ...GROK, EnableCompose: "0" } });
 	const rows = panel.section("接管状态").findAll(element => element.hasClass("row"));
@@ -232,7 +256,7 @@ test("概览：「最近请求」的「清除」先问一句，点取消什么�
 
 	panel.cardButton("最近请求", "清除").click();
 	assert.equal(panel.dialog().querySelector("h3").textContent, "清除统计");
-	assert.match(panel.dialog().textContent, /清除累计次数、请求记录、最近一次请求和测试结果？/);
+	assert.match(panel.dialog().textContent, /清除累计次数、请求记录、阶段日志和测试结果？/);
 	panel.answer("取消");
 	assert.equal(panel.dialog(), null);
 	assert.equal(panel.log().length, 4);
@@ -1049,7 +1073,7 @@ test("面板从缓存回看最近的 Siri 动图，不调用绘图服务，静�
 	const panel = await openPanel({
 		args: { Provider: "openai", OpenAIKey: "test", ImageProvider: "openai" },
 		seed: () => {
-			publishImage(gif, undefined, "gif");
+			publishImage(gif, "gif");
 			publishImage(fakePng(10, 10));
 		},
 	});

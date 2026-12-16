@@ -1,3 +1,4 @@
+import { randomHex } from "./bytes.mjs";
 import { USER_AGENT } from "./constants.mjs";
 import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
@@ -177,6 +178,16 @@ const responsesPart = (role, part) => (part.type === "text" ? { type: role === "
  */
 const azureEndpoint = (cfg, path) => `${cfg.baseURL.replace(/\/+$/, "")}/openai/deployments/${encodeURIComponent(cfg.model)}${path}?api-version=${encodeURIComponent(cfg.apiVersion ?? DEFAULT_AZURE_VERSION)}`;
 
+/** 在拼入大图前把中文转成 JSON 转义，避免整份请求因提示词而变为双字节字符串。 */
+function asciiJSON(text) {
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		out += code < 128 ? String.fromCharCode(code) : "\\u" + code.toString(16).padStart(4, "0");
+	}
+	return out;
+}
+
 /**
  * 按配置构造发给模型的请求（非流式：Surge 脚本只能等完整结果再一次性返回给 Siri）。
  * 接口格式有四种：openai（/chat/completions）、responses（/responses）、anthropic（/messages）、azure（Azure OpenAI 的部署地址）。
@@ -188,8 +199,25 @@ const azureEndpoint = (cfg, path) => `${cfg.baseURL.replace(/\/+$/, "")}/openai/
  * @returns {{url:string,headers:Record<string,string>,body:string}} 请求
  */
 export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens, tools, webSearch = cfg.webSearch } = {}) {
+	// 图片不经过整份 JSON 序列化。只分离无须转义的 Base64，保留多图和前文的原始顺序。
+	const photos = [];
+	let slot;
+	const largeImage = part => part.type === "image" && part.data.length >= 65536;
+	const prepare = part => {
+		if (!largeImage(part) || /[^A-Za-z0-9+/=_-]/.test(part.data)) return part;
+		slot ??= "__photo_" + randomHex(16) + "__";
+		photos.push(part.data);
+		return { ...part, data: slot };
+	};
+	if (messages.some(m => m.parts.some(largeImage))) messages = messages.map(m => ({ ...m, parts: m.parts.map(prepare) }));
+	const encodeBody = body => {
+		const json = JSON.stringify(body);
+		if (!photos.length) return json;
+		let i = 0;
+		return asciiJSON(json).replaceAll(slot, () => photos[i++]);
+	};
 	const headers = requestHeaders(cfg, { "Content-Type": "application/json" });
-	const finish = (url, body) => ({ url, headers, body: JSON.stringify({ ...body, ...cfg.body }) });
+	const finish = (url, body) => ({ url, headers, body: encodeBody({ ...body, ...cfg.body }) });
 	if (cfg.format === "anthropic") {
 		const body = {
 			model: cfg.model,
@@ -205,7 +233,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 		const body = { model: cfg.model, stream: false, store: false, instructions: system, input: messages.map(m => ({ role: m.role, content: m.parts.map(part => responsesPart(m.role, part)) })) };
 		if (maxTokens) body.max_output_tokens = maxTokens;
 		if (tools?.length) body.tools = tools.map(t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
-		return { url: endpoint(cfg.baseURL, "/responses"), headers, body: JSON.stringify(responsesBody(body, cfg.body, webSearch)) };
+		return { url: endpoint(cfg.baseURL, "/responses"), headers, body: encodeBody(responsesBody(body, cfg.body, webSearch)) };
 	}
 	const body = {
 		model: cfg.model,
@@ -390,14 +418,17 @@ export function stripThinking(text) {
  * @throws {UpstreamError} 网络失败、非 2xx、上游报错时，message 是可直接给用户看的中文
  */
 export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeout, tools, webSearch = cfg.webSearch, now = new Date(), system = cfg.system } = {}) {
+	cfg.stage?.("组装模型请求");
 	// 每次请求都在系统提示词最后附上手机上的当前时间（见 src/now.mjs）
 	const request = buildRequest(cfg, `${system}\n\n${describeNow(now)}`, messages, { ...(maxTokens !== undefined && { maxTokens }), tools, webSearch });
 	let response;
 	try {
+		cfg.stage?.("发起模型请求");
 		response = await fetchWithRetry({ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) });
 	} catch (error) {
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
+	cfg.stage?.("收到模型响应", { status: response.status });
 	let reply;
 	try {
 		reply = parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));

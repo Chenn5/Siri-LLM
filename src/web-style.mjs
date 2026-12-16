@@ -159,6 +159,15 @@ textarea[readonly]{color:var(--muted)}
 
 .row.log{align-items:flex-start;padding:10px 16px}
 .row.log .chip{margin-top:1px}
+.trace{padding:0 16px;font-variant-numeric:tabular-nums}
+.trace+.trace{border-top:1px solid var(--line)}
+.trace summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:11px 0}
+.trace summary::-webkit-details-marker{display:none}
+.trace summary::after{content:"";width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg)}
+.trace[open] summary::after{transform:rotate(45deg)}
+.trace>p{display:flex;gap:12px;font-size:13px;padding:3px 0;overflow-wrap:anywhere}
+.trace>p span{color:var(--muted);flex:none}
+.trace>p:last-child{padding-bottom:13px}
 .l1{font-size:14px;font-weight:500}
 .l2{margin-top:1px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .citation{color:var(--link);font-weight:500;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

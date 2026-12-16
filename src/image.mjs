@@ -1,5 +1,5 @@
 import { secondsLeft } from "./budget.mjs";
-import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
+import { base64ByteLength, base64ToBytes, describeImage, imageByteLength, parseImageJSON, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
 import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
@@ -110,7 +110,7 @@ export function parseImageResponse(status, body, contentType) {
 	if (status < 200 || status >= 300) throw new UpstreamError(`上游返回 ${status}：${errorMessage(body)}`, status);
 	let json;
 	try {
-		json = JSON.parse(body);
+		json = parseImageJSON(body);
 	} catch {
 		throw notJsonError(status, body, contentType);
 	}
@@ -144,14 +144,15 @@ async function downloadImage(url, { timeout, policy }) {
 }
 
 /**
- * 调用画图接口，拿到图片字节。
+ * 调用画图接口，保留上游返回的标准 Base64，下载链接返回字节。
  * @param {object} image resolveConfig 里的 image 配置（ok 为 true 的那种）
  * @param {string} prompt 画图用的描述
- * @param {{timeout:number,policy?:string}} options 生成加下载一共能用多少秒，和请求用的策略
- * @returns {Promise<{bytes:Uint8Array,b64?:string}>} 图片字节和可直接存储的原始 Base64
+ * @param {{timeout:number,policy?:string,stage?:Function}} options 生成加下载一共能用多少秒，和请求用的策略
+ * @returns {Promise<Uint8Array|string>} 图片字节或标准 Base64
  * @throws {UpstreamError} 请求失败、返回里没有图片时
  */
-export async function generateImage(image, prompt, { timeout, policy }) {
+export async function generateImage(image, prompt, { timeout, policy, stage }) {
+	stage?.("发起绘图请求");
 	const started = Date.now();
 	const request = buildImageRequest(image, prompt);
 	let response;
@@ -160,26 +161,37 @@ export async function generateImage(image, prompt, { timeout, policy }) {
 	} catch (error) {
 		throw new UpstreamError(`连不上画图服务：${failureText(error)}`);
 	}
+	stage?.("收到绘图响应", { status: response.status });
 	const result = parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
-	// 下载只能用生成剩下的时间，两段加起来不能超过总时限
-	const left = Math.max(1, secondsLeft(started, timeout));
-	const bytes = result.b64 ? base64ToBytes(result.b64) : await downloadImage(result.url, { timeout: left, policy });
-	if (bytes.length === 0) throw new UpstreamError("上游返回的图片是空的。");
-	// OpenAI 已经给出了标准 Base64，大图直接复用，避免在手机上重新编码整张图片。
-	const b64 = result.b64 && result.b64.length === Math.ceil(bytes.length / 3) * 4 && !/[\s_-]/.test(result.b64) ? result.b64 : undefined;
-	return { bytes, b64 };
+	if (result.b64) {
+		const size = base64ByteLength(result.b64);
+		stage?.("检查生成图片", { bytes: size });
+		checkSize(size);
+		if (result.b64.length === Math.ceil(size / 3) * 4 && !/[^A-Za-z0-9+/=]/.test(result.b64)) return result.b64;
+		return base64ToBytes(result.b64);
+	}
+	stage?.("下载生成图片");
+	const bytes = await downloadImage(result.url, { timeout: Math.max(1, secondsLeft(started, timeout)), policy });
+	stage?.("检查生成图片", { bytes: bytes.length });
+	checkSize(bytes.length);
+	return bytes;
+}
+
+function checkSize(size) {
+	if (!size) throw new UpstreamError("上游返回的图片是空的。");
+	if (size > MAX_IMAGE_BYTES) throw new UpstreamError(`图片太大（${megabytes(size)} MB），超过了本地能存的 ${megabytes(MAX_IMAGE_BYTES)} MB。请缩小尺寸，动图还可以减少帧数。`);
 }
 
 /**
  * 检查文件大小、格式和 GIF 实际帧数。
- * @param {Uint8Array} bytes 图片字节
+ * @param {Uint8Array|string} data 图片字节或标准 Base64
  * @param {string} [format] 请求的输出格式
  * @returns {ReturnType<typeof describeImage>} 图片格式、尺寸和 GIF 帧数
  * @throws {UpstreamError} 图片太大或格式不支持时
  */
-export function inspectImage(bytes, format) {
-	if (bytes.length > MAX_IMAGE_BYTES) throw new UpstreamError(`图片太大（${megabytes(bytes.length)} MB），超过了本地能存的 ${megabytes(MAX_IMAGE_BYTES)} MB。请缩小尺寸，动图还可以减少帧数。`);
-	const info = describeImage(bytes);
+export function inspectImage(data, format) {
+	checkSize(imageByteLength(data));
+	const info = describeImage(data);
 	if (!info.known) throw new UpstreamError("上游返回的图片格式不支持（只支持 PNG、JPEG、WebP 和 GIF）。");
 	if (info.frames === 0) throw new UpstreamError("上游返回的 GIF 文件不完整，无法读取动画帧。");
 	if (format === "gif" && info.mime !== "image/gif") {
@@ -192,15 +204,16 @@ export function inspectImage(bytes, format) {
 /**
  * 把图片存进 Surge 本地存储，并给出让 Siri 来取的地址。
  * 这个地址在千问图片所在的主机名下，会被模块里的图片脚本拦下并直接返回存好的图片，不会真的访问外网。
- * @param {Uint8Array} bytes 图片字节
- * @param {string} [b64] 上游直接返回的 Base64
+ * @param {Uint8Array|string} data 图片字节或标准 Base64
  * @param {string} [format] 请求的输出格式
+ * @param {Function} [stage] 阶段日志
  * @returns {{url:string,width:number,height:number}} 本地图片地址和图片尺寸
  * @throws {UpstreamError} 图片太大或格式不支持时
  */
-export function publishImage(bytes, b64, format) {
-	const info = inspectImage(bytes, format);
+export function publishImage(data, format, stage) {
+	const info = inspectImage(data, format);
+	stage?.("缓存生成图片");
 	const id = randomHex(32);
-	saveImage({ id, mime: info.mime, frames: info.frames, b64: b64 ?? bytesToBase64(bytes) });
+	saveImage({ id, mime: info.mime, frames: info.frames, ...(typeof data === "string" ? { b64: data } : { bytes: data }) });
 	return { url: `https://${IMAGE_HOST}${IMAGE_PATH}${id}.${info.ext}`, width: info.width, height: info.height };
 }

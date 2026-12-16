@@ -455,6 +455,38 @@ export function client(boot) {
 		);
 	};
 
+	const clockTime = (t, withDay = false) => {
+		const date = new Date(t);
+		const pad = n => String(n).padStart(2, "0");
+		const day = withDay ? pad(date.getMonth() + 1) + "/" + pad(date.getDate()) + " " : "";
+		return day + [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":");
+	};
+
+	const stageRow = item => {
+		const last = item.steps.at(-1);
+		const tone = item.end === "失败" ? "bad" : !item.end ? "accent" : "";
+		return h("details", { class: "trace" },
+			h("summary", {},
+				grow(h("p", { class: "l1" }, item.kind + SEP + last.name), h("p", { class: "l2" }, clockTime(last.t, true))),
+				badge(item.end || "未结束", tone),
+			),
+			item.steps.map(step => {
+				const size = step.bytes == null ? "" : step.bytes < 1e6 ? Math.ceil(step.bytes / 1000) + " KB" : (step.bytes / 1e6).toFixed(2) + " MB";
+				const detail = [step.name, size, step.status ? "HTTP " + step.status : ""].filter(Boolean).join(SEP);
+				return h("p", {}, h("span", {}, clockTime(step.t)), detail);
+			}),
+		);
+	};
+
+	const stagesCard = () => {
+		const rows = view.stages || [];
+		return card(
+			{ title: "阶段日志", hint: "仅本机保存，点开查看各阶段", action: linkButton("刷新", reloadStatus) },
+			rows.length ? list(rows.map(stageRow)) : h("div", { class: "empty" }, "还没有阶段日志"),
+			rows.length ? foot("未结束表示请求仍在处理，或中途停止。清除统计会一并删除日志。") : null,
+		);
+	};
+
 	// ---------- 模型页 ----------
 
 	const ADD = "__add__";
@@ -848,14 +880,14 @@ export function client(boot) {
 
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
-		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
+		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history", "stages"] },
 		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
 		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, stages: stagesCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {
@@ -1007,8 +1039,8 @@ export function client(boot) {
 			view.hasGif = result.hasGif;
 			renderOne("image");
 		}
-		Object.assign(view, { status: result.status, config: result.config, stats: result.stats, history: result.history });
-		for (const id of ["hero", "stats", "takeover", "history"]) renderOne(id);
+		Object.assign(view, { status: result.status, config: result.config, stats: result.stats, history: result.history, stages: result.stages });
+		for (const id of ["hero", "stats", "takeover", "history", "stages"]) renderOne(id);
 		chrome.header.replaceChildren(...headerKids());
 	}
 
@@ -1067,7 +1099,7 @@ export function client(boot) {
 	}
 
 	async function clearStats() {
-		if (!(await ask("清除统计", "清除累计次数、请求记录、最近一次请求和测试结果？", { confirm: "清除" }))) return;
+		if (!(await ask("清除统计", "清除累计次数、请求记录、阶段日志和测试结果？", { confirm: "清除" }))) return;
 		const result = await api("clear-stats");
 		if (!result.ok) return toast(result.error, "bad");
 		ui.testResult = null;

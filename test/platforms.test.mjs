@@ -40,12 +40,14 @@ function block(text, key) {
 /** Surge 模块里每个脚本的超时、要不要读请求体、要不要二进制：其它工具要和它一致 */
 const surgeHook = name => {
 	const line = lines(files.Surge).find(item => item.startsWith(`SiriZhiLian.${name} = `));
-	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1"), maxSize: /max-size=(\d+)/.exec(line)?.[1] };
+	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1"), maxSize: /max-size=(-?\d+)/.exec(line)?.[1] };
 };
 
-test("对话请求能装下 18 MB 图片的 Base64 和正文，面板单独限制", () => {
-	assert.equal(surgeHook("request").maxSize, "26000000");
+test("主版不为 Siri 声明固定的 26 MB 请求体，对照版只换名称和对话请求体上限", () => {
+	assert.equal(surgeHook("request").maxSize, "-1");
 	assert.equal(surgeHook("web").maxSize, "262144");
+	const comparison = renderModule({ ...options, displayName: "Siri 智联 · 4 MiB 对照", requestLimit: 4194304 });
+	assert.equal(comparison, files.Surge.replace("#!name = Siri 智联", "#!name = Siri 智联 · 4 MiB 对照").replace("max-size=-1,", "max-size=4194304,"));
 });
 
 test("四个文件：没有 emoji、制表符、回车、行尾空格，结尾只有一个换行", () => {
@@ -186,7 +188,7 @@ test("Stash http：mitm 主机和 Surge 一致；script 每项的键和顺序同
 		assert.equal(item.name, `SiriZhiLian.${name}`);
 		assert.equal(item.type, "request");
 		assert.equal(item["require-body"], hook.body ? "true" : undefined);
-		assert.equal(item["max-size"], hook.maxSize, "读取请求体的限制与 Surge 一致");
+		assert.equal(item["max-size"], name === "request" ? "26000000" : hook.maxSize, "Stash 仍给图片和正文留足空间");
 		assert.equal(item["binary-mode"], hook.binary ? "true" : undefined);
 		assert.equal(Number(item.timeout), hook.timeout);
 		assert.deepEqual(

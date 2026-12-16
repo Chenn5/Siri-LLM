@@ -97,8 +97,8 @@ test("generateImage：上游直接给 base64", async t => {
 	const up = await startFakeProvider({ image: () => ({ body: { data: [{ b64_json: bytesToBase64(png) }] } }) });
 	t.after(() => up.close());
 	surge.reset();
-	const { bytes } = await generateImage(imageCfg(`${up.url}/v1`, { b: 1 }), "a penguin", { timeout: 5, policy: "代理组" });
-	assert.deepEqual([...bytes], [...png]);
+	const data = await generateImage(imageCfg(`${up.url}/v1`, { b: 1 }), "a penguin", { timeout: 5, policy: "代理组" });
+	assert.equal(data, bytesToBase64(png));
 	assert.equal(up.requests[0].url, "/v1/images/generations");
 	assert.deepEqual(up.requests[0].body, { model: "img-1", prompt: "a penguin", b: 1 });
 	assert.equal(surge.calls[0].policy, "代理组");
@@ -113,15 +113,15 @@ test("generateImage：Google 地址发原生的 :generateContent（不是 /image
 	});
 	surge.reset();
 	surge.route = url => url.replace(GOOGLE, up.url);
-	const { bytes } = await generateImage(geminiCfg(), "a penguin", { timeout: 5, policy: "代理组" });
-	assert.deepEqual([...bytes], [...jpeg]);
+	const data = await generateImage(geminiCfg(), "a penguin", { timeout: 5, policy: "代理组" });
+	assert.equal(data, bytesToBase64(jpeg));
 	const [req] = up.requests;
 	assert.deepEqual([req.method, req.url], ["POST", "/v1beta/models/gemini-nano-banana-3:generateContent"]);
 	assert.equal(req.headers["x-goog-api-key"], "AIza-1");
 	assert.equal(req.headers.authorization, undefined);
 	assert.deepEqual(req.body, { contents: [{ role: "user", parts: [{ text: "a penguin" }] }], generationConfig: { responseModalities: ["IMAGE"] } });
 	assert.equal(surge.calls[0].policy, "代理组");
-	assert.equal(inspectImage(bytes).mime, "image/jpeg");
+	assert.equal(inspectImage(data).mime, "image/jpeg");
 });
 
 test("generateImage：Google 拒绝或只回文字时，报出能看懂的原因", async t => {
@@ -146,8 +146,8 @@ test("generateImage：上游给的是网址，就再下载一次（二进制模�
 	holder.url = up.url;
 	t.after(() => up.close());
 	surge.reset();
-	const { bytes } = await generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 });
-	assert.deepEqual([...bytes], [...jpeg]);
+	const data = await generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 });
+	assert.deepEqual([...data], [...jpeg]);
 	const download = surge.calls.at(-1);
 	assert.deepEqual([download.method, download["binary-mode"], download.headers.Accept], ["GET", true, "image/*"]);
 });
@@ -229,8 +229,8 @@ test("generateImage：生成和下载被断开都会重发一次；下载只能�
 		setTimeout(() => callback(null, { status: 200, headers: { "content-type": "application/json" } }, JSON.stringify({ data: [{ url: `https://${IMAGE_HOST}/a.png` }] })), 1100);
 	});
 	const got = stubHttp(t, "get", (_, callback, count) => (count === 1 ? callback("Read stream EOF") : callback(null, { status: 200, headers: { "content-type": "image/png" } }, png)));
-	const { bytes } = await generateImage(imageCfg("https://example.com/v1"), "p", { timeout: 30 });
-	assert.deepEqual([...bytes], [...png]);
+	const data = await generateImage(imageCfg("https://example.com/v1"), "p", { timeout: 30 });
+	assert.deepEqual([...data], [...png]);
 	assert.equal(posted.length, 2);
 	assert.equal(got.length, 2);
 	assert.ok(got[0].timeout >= 25 && got[0].timeout <= 28, `下载的时间要扣掉生成用掉的 1.1 秒：${got[0].timeout}`);

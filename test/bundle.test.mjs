@@ -219,7 +219,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	assert.equal(panel.app.querySelector(".app-name").textContent, "Siri 智联");
 	assert.equal(panel.app.querySelector(".side-brand").textContent, "Siri 智联");
 	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求", "阶段日志"]);
 	assert.ok(panel.calls.every(call => call.headers["X-SiriZhiLian-Token"] === token), "页面脚本用的是入口跳转地址里的令牌");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 bund…-key");
 

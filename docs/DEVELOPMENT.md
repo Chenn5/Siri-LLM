@@ -58,6 +58,7 @@ src/image.mjs        画图工具、画图接口（Google 地址走 Gemini 原�
 src/balance.mjs      余额查询（带缓存）
 src/siri.mjs         Siri（千问协议）的请求解析与响应事件生成（文字、画图）
 src/state.mjs        请求结果和请求记录、余额缓存、本地图片的持久化
+src/stages.mjs       单独持久化脚本处理进度，保留最近 8 次执行
 src/session.mjs      追问的前文：回答后存下对话，追问时按会话号取回
 src/bytes.mjs        base64（解码不复制长字符串，省手机内存）与图片格式 / 尺寸识别
 src/budget.mjs       一次问话里共用的时间额度
@@ -91,9 +92,15 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 图片输入
 
-`src/constants.mjs` 的 `MAX_INPUT_IMAGE_BYTES` 限定一次请求带入的图片合计最多 18,000,000 字节。`src/module.mjs` 为 Shadowrocket、Surge 和 Stash 的对话脚本设置 26,000,000 字节的请求体上限，包含 24,000,000 字节的 Base64 数据和 2,000,000 字节的文字、JSON 及转义余量。设置面板的请求体上限仍为 262,144 字节。
+`src/constants.mjs` 的 `MAX_INPUT_IMAGE_BYTES` 限定一次请求带入的图片合计最多 18,000,000 字节。主版 `SiriZhiLian.sgmodule` 的对话规则使用 `max-size=-1`，避免在每次文字请求的规则里指定 26 MB。[Surge 的参数说明](https://manual.nssurge.com/scripting/http-request.html#max-size)适用于 Surge，Shadowrocket 的缓冲策略和容量需要在真机上确认。`SiriZhiLian-4MiB.sgmodule` 仅调整显示名并将同一规则的上限恢复为 4,194,304 字节。Stash 使用 26,000,000 字节，包含 24,000,000 字节的 Base64 数据和 2,000,000 字节的正文余量。设置面板的请求体上限仍为 262,144 字节。
 
 `src/main.mjs` 只统计 `request.messages` 中的图片。`base64ByteLength` 根据有效字符数计算原文件大小，无需额外分配图片缓冲区。超限时返回本地提示并记录失败。追问的照片缓存和绘图输出仍分别由 `src/session.mjs` 和 `src/image.mjs` 控制。
+
+`parseImageJSON` 先分离无转义的大图字段，其他字段仍由标准 JSON 解析器处理。发往模型的请求先序列化文字和参数，再放回图片。生成的标准 Base64 可以直接读取尺寸和 GIF 帧数。取图时用尾块计算总长度，在最终字节数组内逐块解码。
+
+## 阶段日志
+
+`SiriZhiLianStages` 独立于请求统计。每次脚本执行生成一个本机编号，按阶段写入时间、固定名称、图片字节数和 HTTP 状态码。终态只表示脚本完成处理、失败或放行。`test/platform-runtime.test.mjs` 在模拟的模型请求尚未返回时拷贝持久化存储，用新面板读取，验证没有最终结果时仍能查到进度。
 
 ## 模块标识和本机存储
 
@@ -103,7 +110,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 构建和发布
 
-`npm run build` 生成四个配置文件和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
+`npm run build` 生成四个主配置、一份 4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
 
 部署到自己的仓库时指定脚本前缀，末尾的 `/dist` 会用于定位 `/docs/icon.png`。
 
