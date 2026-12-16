@@ -5,11 +5,12 @@ import { bytesToBase64 } from "../src/bytes.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "../src/compose.mjs";
 import { defaultSystemPrompt } from "../src/config.mjs";
 import { FEATURES, describeFeatures } from "../src/features.mjs";
+import { publishImage } from "../src/image.mjs";
 import { readSettings } from "../src/settings.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
 import { DEFAULT_VISION_PROMPT } from "../src/vision.mjs";
 import { client } from "../src/web-client.mjs";
-import { fakePng, startFakeProvider } from "./helpers.mjs";
+import { fakePng, penguinGif, startFakeProvider } from "./helpers.mjs";
 import { openPanel } from "./panel-harness.mjs";
 import { createDocument, runClient } from "./fake-dom.mjs";
 
@@ -991,4 +992,53 @@ test("内置 ChatGPT 可切换对话接口，绘图草稿与保存值使用同�
 	panel.button("保存").click();
 	await panel.settle();
 	assert.deepEqual(readSettings(), { ImageFormat: "webp", ImageQuality: "high", ImageSize: "1024x1536", ImageCompression: "0" });
+});
+
+test("面板选择 GIF 后能设置帧数和时长，按实际返回的帧数预览并保存设置", async t => {
+	const gif = penguinGif().toString("base64");
+	const up = await startFakeProvider({ image: () => ({ body: { data: [{ b64_json: gif }] } }) });
+	t.after(() => up.close());
+	const panel = await openPanel({ args: { Provider: "relay", RelayURL: up.url + "/v1", RelayModel: "m", ImageProvider: "relay", ImageModel: "flare" } });
+	panel.choose(panel.select("绘图", "输出格式"), "gif");
+	assert.equal(panel.value("绘图", "输出格式"), "GIF 动图");
+	assert.ok(!panel.labels("绘图").includes("压缩参数"));
+	assert.equal(panel.input("绘图", "帧数").value, "9");
+	assert.equal(panel.input("绘图", "每帧时长（毫秒）").value, "200");
+	panel.type(panel.input("绘图", "帧数"), "10");
+	panel.type(panel.input("绘图", "每帧时长（毫秒）"), "150");
+	panel.button("画一张试试").click();
+	await panel.settle();
+	const { prompt, ...params } = up.requests[0].body;
+	assert.match(prompt, /penguin.*loop/);
+	assert.deepEqual(params, { model: "flare", output_format: "gif", frame_count: 10, frame_duration_ms: 150 });
+	const result = panel.section("绘图").querySelector(".result");
+	assert.match(result.textContent, /GIF · 320×224.*9 帧/);
+	assert.equal(result.querySelector("img").attrs.src, "data:image/gif;base64," + gif);
+	panel.button("保存").click();
+	await panel.settle();
+	assert.deepEqual(readSettings(), { ImageFormat: "gif", ImageFrameCount: "10", ImageFrameDurationMs: "150" });
+	panel.choose(panel.select("绘图", "输出格式"), "jpeg");
+	assert.ok(!panel.labels("绘图").includes("帧数"));
+});
+
+test("面板从缓存回看最近的 Siri 动图，不调用绘图服务，静态图不覆盖动图入口", async () => {
+	const gif = penguinGif();
+	const panel = await openPanel({
+		args: { Provider: "openai", OpenAIKey: "test", ImageProvider: "openai" },
+		seed: () => {
+			publishImage(gif, undefined, "gif");
+			publishImage(fakePng(10, 10));
+		},
+	});
+	panel.section("绘图");
+	panel.button("查看最近的 Siri 动图").click();
+	await panel.settle();
+	assert.equal(panel.calls.at(-1).action, "last-gif");
+	const result = panel.section("绘图").querySelector(".result");
+	assert.match(result.textContent, /最近的 Siri 动图 · GIF · 9 帧/);
+	assert.equal(result.querySelector("img").attrs.src, "data:image/gif;base64," + gif.toString("base64"));
+	for (let n = 0; n < 4; n++) publishImage(fakePng(10, 10));
+	panel.button("查看最近的 Siri 动图").click();
+	await panel.settle();
+	assert.match(panel.section("绘图").textContent, /本机缓存中没有/);
 });

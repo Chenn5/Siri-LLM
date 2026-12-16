@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+
+/** 9 帧循环动图，每帧 200 毫秒。 */
+export const penguinGif = () => readFileSync(new URL("../docs/penguin.gif", import.meta.url));
 
 /**
  * 把 SSE 文本拆成 {event, data(已解析 JSON)} 数组。

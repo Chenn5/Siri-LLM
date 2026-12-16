@@ -10,7 +10,7 @@ export { normalizeRelayURL };
 const PROMPT_BASE = ["你是 iPhone 上 Siri 背后的智能助手。用户用什么语言提问就用什么语言回答，直接给出结果，不要寒暄和自我介绍。", "回答排版简洁，不要使用 emoji。", "写作类请求（小说、文章、文案等）直接写出完整内容，不要先反问需求。"];
 const PROMPT_TRIGGER = "用户是对 Siri 说「问千问」「让千问……」「帮我问千问……」这类话来唤起你的。这只是唤起方式，请忽略这些说法，直接回答问题本身，不要说你没法向千问提问。";
 const PROMPT_TIME = "回答日期、星期、时间、节日、农历之类的问题时，以系统提示最后给出的「当前时间」为准，那是用户手机上的时间。";
-const PROMPT_DRAW = "用户要求画图、生成图片、换一张图时，调用 generate_image 工具。";
+const PROMPT_DRAW = "用户要求画图、生成图片、换一张图时，调用 generate_image 工具。工具支持 GIF 时，生成动图也调用它，并描述动作和循环方式。";
 const PROMPT_NO_DRAW = "你不能直接画图。用户要求画图时，如实说明，并给一段可以交给绘图工具的提示词。";
 const PROMPT_VIDEO = "用户要求生成视频时，说明目前无法生成视频，并给一段可以交给视频工具的提示词。";
 const PROMPT_IMAGE_NOTICE = "如果用户消息里出现「[图片：…]」这样的占位说明，说明你看不到图片，请如实告诉用户，不要编造图片内容。";
@@ -94,7 +94,7 @@ const imagenGone = (baseURL, model) => (isGeminiURL(baseURL) && /^(?:models\/)?i
 /**
  * 整理画图配置。画图和对话共用同一家的密钥，所以只需要再选「谁来画」和模型名。
  * @param {Record<string, string>} args 参数
- * @returns {null|{ok:true,provider:string,label:string,baseURL:string,key:string,model:string,extra:object,userAgent?:string,headers?:object}|{ok:false,error:string}} null 表示没开画图
+ * @returns {null|{ok:true,provider:string,label:string,baseURL:string,key:string,model:string,extra:object,gif?:object,userAgent?:string,headers?:object}|{ok:false,error:string}} null 表示没开画图
  */
 function resolveImage(args) {
 	const text = key => args[key] ?? "";
@@ -122,7 +122,7 @@ function resolveImage(args) {
  * 用自定义服务商画图：地址、密钥、请求头用它自己的，模型名取 ImageModel。
  * @param {Record<string, string>} args 参数
  * @param {string} id 自定义服务商的编号
- * @returns {{ok:true,provider:string,label:string,baseURL:string,key:string,model:string,extra:object,userAgent?:string,headers?:object}|{ok:false,error:string,label:string}} 画图配置
+ * @returns {{ok:true,provider:string,label:string,baseURL:string,key:string,model:string,extra:object,gif?:object,userAgent?:string,headers?:object}|{ok:false,error:string,label:string}} 画图配置
  */
 function resolveCustomImage(args, id) {
 	const profile = readCustom(args, id);
@@ -167,16 +167,30 @@ export function resolveImageConfig(args) {
 	if (options.ImageFormat !== "default") extra.output_format = options.ImageFormat;
 	if (options.ImageQuality !== "auto") extra.quality = options.ImageQuality;
 	if (options.ImageSize !== "auto") extra.size = options.ImageSize;
+	const frames = { frame_count: Number(options.ImageFrameCount), frame_duration_ms: Number(options.ImageFrameDurationMs) };
+	if (extra.output_format === "gif") Object.assign(extra, frames);
+	// 只在默认模式下允许模型按需切换。GIF 继承尺寸和质量，不带静态图的压缩参数。
+	if (options.ImageFormat === "default" && /^gpt-image-2\.6-(flare|sunburst)(-|$)/i.test(image.model)) {
+		image.gif = { ...extra, output_format: "gif", ...frames };
+	}
 	if (options.ImageCompression && ["jpeg", "webp"].includes(extra.output_format)) extra.output_compression = Number(options.ImageCompression);
 	return image;
 }
+
+const frameOption = (label, min, max, fallback) => raw => {
+	const value = raw.trim() || fallback;
+	if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) return { error: label + "应为 " + min + " 到 " + max + " 之间的整数。" };
+	return { value: String(Number(value)) };
+};
 
 /** 模块和面板共用的绘图参数规则。具体支持的像素范围由绘图模型决定。 */
 export const IMAGE_OPTIONS = {
 	ImageFormat(raw) {
 		const value = raw.trim().toLowerCase() || "default";
-		return ["default", "jpeg", "png", "webp"].includes(value) ? { value } : { error: "绘图格式只能选默认、JPEG、PNG 或 WebP。" };
+		return ["default", "jpeg", "png", "webp", "gif"].includes(value) ? { value } : { error: "绘图格式只能选默认、JPEG、PNG、WebP 或 GIF。" };
 	},
+	ImageFrameCount: frameOption("GIF 帧数", 2, 16, "9"),
+	ImageFrameDurationMs: frameOption("GIF 每帧时长（毫秒）", 20, 2000, "200"),
 	ImageQuality(raw) {
 		const value = raw.trim().toLowerCase() || "auto";
 		return ["auto", "low", "medium", "high"].includes(value) ? { value } : { error: "绘图质量只能选自动、低、中、高。" };

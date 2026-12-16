@@ -106,3 +106,7 @@ SCRIPT_BASE=https://raw.githubusercontent.com/你的用户名/仓库名/main/dis
 内置 ChatGPT 用 `OpenAIFormat` 区分 Responses 和 Chat Completions。中转用 `RelayFormat`。工具名是 `generate_image`，对话模型提供画面描述和说明文字。绘图配置由 `src/config.mjs` 中的 `resolveImageConfig` 统一处理，面板测试与 Siri 都调用它。
 
 来自 OpenAI 的标准 Base64 数据可直接分块保存，图片的格式和实际大小仍按解码后的字节判断。分块大小和数量在 `src/state.mjs` 定义，设置页从接口读取单张上限。Shadowrocket 模拟环境用 `$rocket` 识别平台，测试覆盖从 Responses 调用到图片读取的全过程。
+
+固定 `ImageFormat=gif` 时，绘图请求始终带 `output_format`、`frame_count` 和 `frame_duration_ms`。默认模式下，GPT Image 2.6 Flare 和 Sunburst 的 `generate_image` 工具额外声明布尔参数 `animated`。只有工具返回 `true` 时才采用 GIF 参数。两种模式共用 `quality` 和 `size`，动图请求均省略 `output_compression`。
+
+`src/bytes.mjs` 从 GIF 逻辑画布读取尺寸，按图像描述符统计帧数。`src/state.mjs` 在缓存索引中记录动图帧数，面板通过 `last-gif` 按需读取最新一张动图。`npm run dev` 的本地绘图服务和测试共用 [9 帧示例](penguin.gif)。Shadowrocket 测试逐字节比对原图与取图脚本的响应。

@@ -3,7 +3,7 @@ import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
-import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
+import { IMAGE_TOOL, generateImage, imageTool, publishImage } from "./image.mjs";
 import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
@@ -91,7 +91,7 @@ async function askModel(cfg, input, tools, left) {
  * 模型决定要画图后：请求画图接口，把图片存到本地，拿到给 Siri 的图片地址。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} messages 内部消息（取不到画图描述时用用户说的话）
- * @param {{arguments:{prompt?:string,caption?:string}}} call 模型的工具调用
+ * @param {{arguments:{prompt?:string,caption?:string,animated?:boolean}}} call 模型的工具调用
  * @param {string} replyText 模型同时说的话（可能为空）
  * @param {() => number} left 还剩多少秒
  * @returns {Promise<object>} 本次结果
@@ -103,8 +103,9 @@ async function drawImage(cfg, messages, call, replyText, left) {
 	if (!prompt) return fail("模型没有给出画图的描述。");
 	if (left() < MIN_SECONDS) return fail(`等待时间不够了，请在${PARAMS}里把 Timeout 调大一些。`);
 	try {
-		const { bytes, b64 } = await generateImage(cfg.image, prompt, { timeout: left(), policy: cfg.policy });
-		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes, b64), prompt } };
+		const image = call.arguments?.animated === true && cfg.image.gif ? { ...cfg.image, extra: cfg.image.gif } : cfg.image;
+		const { bytes, b64 } = await generateImage(image, prompt, { timeout: left(), policy: cfg.policy });
+		return { ok: true, kind: "image", text: caption, image: { ...publishImage(bytes, b64, image.extra.output_format), prompt } };
 	} catch (error) {
 		return fail(reasonOf(error));
 	}
@@ -160,7 +161,7 @@ async function converse(cfg, messages, started) {
 
 	let reply;
 	try {
-		reply = await askModel(cfg, input, cfg.image?.ok ? [IMAGE_TOOL] : undefined, left);
+		reply = await askModel(cfg, input, cfg.image?.ok ? [imageTool(cfg.image)] : undefined, left);
 	} catch (error) {
 		return failure(cfg, reasonOf(error), imageHint(error));
 	}

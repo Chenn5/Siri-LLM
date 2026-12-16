@@ -17,7 +17,7 @@ export const KEEP_HISTORY = 20;
 
 /**
  * 读取已保存的状态。
- * @returns {{last?:object,test?:object,balance?:object,images?:{id:string,n:number}[],history?:object[],ok?:number,fail?:number,passed?:number}} 没有数据时是空对象
+ * @returns {{last?:object,test?:object,balance?:object,images?:{id:string,n:number,frames?:number}[],history?:object[],ok?:number,fail?:number,passed?:number}} 没有数据时是空对象
  */
 export function readState() {
 	const state = Storage.getItem(KEY, {});
@@ -88,7 +88,7 @@ export function saveBalance(balance) {
 const chunkKey = (id, index) => `${IMAGE_PREFIX}${id}${index ? `_${index}` : ""}`;
 
 /** 把图片按块存进 Surge 本地存储（有一块写失败就撤回已写的），再按张数和块数淘汰最旧的 */
-export function saveImage({ id, mime, b64 }) {
+export function saveImage({ id, mime, b64, frames }) {
 	const parts = Math.max(1, Math.ceil(b64.length / CHUNK_CHARS));
 	const written = [];
 	try {
@@ -102,7 +102,7 @@ export function saveImage({ id, mime, b64 }) {
 		for (const key of written) Storage.removeItem(key);
 		throw error;
 	}
-	const kept = [...(readState().images ?? []).map(entry => (typeof entry === "string" ? { id: entry, n: 1 } : entry)), { id, n: parts }];
+	const kept = [...(readState().images ?? []).map(entry => (typeof entry === "string" ? { id: entry, n: 1 } : entry)), { id, n: parts, ...(frames > 1 && { frames }) }];
 	let chunks = kept.reduce((sum, entry) => sum + entry.n, 0);
 	while (kept.length > 1 && (kept.length > KEEP_IMAGES || chunks > KEEP_CHUNKS)) {
 		const old = kept.shift();

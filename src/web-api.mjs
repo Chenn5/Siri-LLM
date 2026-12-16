@@ -14,7 +14,7 @@ import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
-import { readState, recordTest, resetStats } from "./state.mjs";
+import { loadImage, readState, recordTest, resetStats } from "./state.mjs";
 import { testModel } from "./test-model.mjs";
 import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
 
@@ -27,6 +27,7 @@ import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
 /** 各个操作最多等多少秒。浏览器等不到数据超过一分钟就会放弃，所以都要比 60 小 */
 const WAIT = { test: 50, models: 15, draw: 55, balance: 8 };
 const DRAW_PROMPT = "a baby penguin on an ice floe, flat illustration";
+const GIF_PROMPT = "A baby penguin on an ice floe waves one flipper and returns to its starting pose. Flat illustration, fixed camera, seamless loop.";
 /** 版本号：打包时由 esbuild 换成 package.json 里的值（见 bundle-options.mjs）；直接运行源码（测试、本地预览）时没有，面板里显示「开发版」 */
 const VERSION = typeof __SIRI_LLM_VERSION__ === "undefined" ? "" : __SIRI_LLM_VERSION__;
 
@@ -99,6 +100,7 @@ export function buildView() {
 	values.Provider = resolveProviderName(args.Provider || DEFAULT_PROVIDER) ?? values.Provider;
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
 	values.OpenAIFormat = values.OpenAIFormat.toLowerCase() || "responses";
+	values.ImageFormat = values.ImageFormat.toLowerCase() || "default";
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
 	// 开关统一成 1 / 0（没填、填空都是打开）
@@ -144,6 +146,7 @@ export function buildView() {
 		templates: TEMPLATES,
 		features,
 		stats,
+		hasGif: Boolean(state.images?.some(entry => entry.frames > 1)),
 		history: records.map(describeEntry),
 		config: summarize(cfg, resolveImageConfig(args)),
 		status: {
@@ -251,14 +254,14 @@ async function draw({ values, prompt }) {
 	const image = resolveImageConfig(args);
 	if (!image) return { ok: false, error: "还没有选绘图的服务商。" };
 	if (!image.ok) return { ok: false, error: plain(image.error) };
-	const text = (typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "") || DRAW_PROMPT;
+	const text = (typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "") || (image.extra.output_format === "gif" ? GIF_PROMPT : DRAW_PROMPT);
 	const started = Date.now();
 	const base = { label: image.label, model: image.model };
 	try {
 		const { bytes, b64 } = await generateImage(image, text, { timeout: WAIT.draw, ...(args.Policy && { policy: args.Policy }) });
 		// 和 Siri 里画图走同样的检查，面板上能看到的才是真正能用的
-		const info = inspectImage(bytes);
-		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, size: bytes.length, b64: b64 ?? bytesToBase64(bytes) };
+		const info = inspectImage(bytes, image.extra.output_format);
+		return { ok: true, ...base, ms: Date.now() - started, mime: info.mime, width: info.width, height: info.height, frames: info.frames, size: bytes.length, b64: b64 ?? bytesToBase64(bytes) };
 	} catch (error) {
 		return { ok: false, ...base, ms: Date.now() - started, error: failureText(error) };
 	}
@@ -281,6 +284,12 @@ const ACTIONS = {
 	test,
 	models,
 	draw,
+	"last-gif": () => {
+		const entry = readState().images?.slice().reverse().find(item => item.frames > 1);
+		const image = entry && loadImage(entry.id);
+		if (!image) return { ok: false, error: "本机缓存中没有 Siri 生成的动图。" };
+		return { ok: true, cached: true, frames: entry.frames, ...image };
+	},
 	balance,
 	/** 清掉面板里保存的设置，改回用模块参数（自定义服务商没有模块参数可退，保留） */
 	reset: () => {

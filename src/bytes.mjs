@@ -73,13 +73,34 @@ export function base64ToBytes(text) {
 export const randomHex = length => Array.from({ length }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 
 /** 图片格式 → 文件扩展名 */
-const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
+/** 按 GIF 块边界数帧。跳过调色板和压缩数据，避免把像素里的 0x2c 当作新帧。 */
+function gifFrames(bytes) {
+	const paletteBytes = flags => (flags & 0x80 ? 3 * (2 << (flags & 7)) : 0);
+	let offset = 13 + paletteBytes(bytes[10]);
+	let frames = 0;
+	while (offset < bytes.length) {
+		const block = bytes[offset++];
+		if (block === 0x3b) return frames;
+		if (block === 0x21) {
+			offset++; // 扩展标签
+		} else if (block === 0x2c) {
+			offset += 9 + paletteBytes(bytes[offset + 8]) + 1; // 帧描述符、局部调色板、LZW 初始码长
+			if (!bytes[offset]) return 0;
+			frames++;
+		} else return 0;
+		while (offset < bytes.length && bytes[offset]) offset += 1 + bytes[offset];
+		offset++; // 数据子块的结束字节
+	}
+	return 0;
+}
 
 /**
  * 看字节头识别图片格式，并读出宽高（Siri 要用它来排版）。
- * 支持 PNG、JPEG、WebP；认不出来时按 PNG、1024×1024 处理。
+ * 支持 PNG、JPEG、WebP、GIF。认不出来时按 PNG、1024×1024 处理。
  * @param {Uint8Array} bytes 图片字节
- * @returns {{mime:string,ext:string,width:number,height:number,known:boolean}} 格式信息；known 为 false 表示没认出来
+ * @returns {{mime:string,ext:string,width:number,height:number,known:boolean,frames?:number}} 格式信息，GIF 用逻辑画布宽高
  */
 export function describeImage(bytes) {
 	const be32 = i => ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0;
@@ -91,6 +112,10 @@ export function describeImage(bytes) {
 
 	// PNG：8 字节签名，宽高在 IHDR 里
 	if (bytes.length >= 24 && bytes[0] === 0x89 && ascii(1, 3) === "PNG") return result("image/png", be32(16), be32(20));
+
+	if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(0, 6))) {
+		return { ...result("image/gif", le16(6), le16(8)), frames: gifFrames(bytes) };
+	}
 
 	// JPEG：FF D8 开头，逐段找 SOF 标记（C0~CF，去掉 C4 / C8 / CC）
 	if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {

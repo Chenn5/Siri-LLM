@@ -14,7 +14,7 @@ import { surge } from "../test/surge-global.mjs";
 import { ENTRY_PATH, OAUTH_HOST } from "../src/constants.mjs";
 import { recordPass, recordRequest, recordTest } from "../src/state.mjs";
 import { run } from "../src/web.mjs";
-import { argString, startUpstream } from "../test/helpers.mjs";
+import { argString, penguinGif, startUpstream } from "../test/helpers.mjs";
 
 const PORT = Number(process.env.PORT) || 5191;
 const ORIGIN = `https://${OAUTH_HOST}`;
@@ -73,7 +73,10 @@ const provider = await startUpstream(async (req, res) => {
 		const user = req.body.messages.filter(message => message.role === "user").at(-1)?.content ?? "";
 		return json(res, { choices: [{ message: { content: `这是模拟模型的回答。\n你问的是：${user}\n系统提示词一共 ${system.length} 个字。` } }] });
 	}
-	if (path.endsWith("/images/generations")) return json(res, { data: [{ b64_json: gradientPng(320, 200).toString("base64") }] });
+	if (path.endsWith("/images/generations")) {
+		const image = req.body.output_format === "gif" ? penguinGif() : gradientPng(320, 200);
+		return json(res, { data: [{ b64_json: image.toString("base64") }] });
+	}
 	if (path.endsWith("/models")) return json(res, { data: ["fake-chat-1", "fake-chat-2", "fake-reasoner", "fake-image-1", "fake-image-2"].map(id => ({ id })) });
 	if (path === "/user/balance") return json(res, { is_available: true, balance_infos: [{ currency: "CNY", total_balance: "88.80" }] });
 	json(res, { error: { message: `假服务没有 ${path}` } }, 404);

@@ -26,6 +26,27 @@ export const IMAGE_TOOL = {
 	},
 };
 
+/** 格式选定为 GIF 时每次都生成动图。默认模式下由对话模型识别明确的动图请求。 */
+export function imageTool(image) {
+	const motion = "请用英文在 prompt 里写清主体、动作和循环方式。";
+	if (image.extra.output_format === "gif") {
+		return { ...IMAGE_TOOL, description: "用户明确要求画图、换图、制作头像、壁纸或动图时调用，输出 GIF 动图。" + motion };
+	}
+	if (!image.gif) return IMAGE_TOOL;
+	return {
+		...IMAGE_TOOL,
+		description: "用户明确要求画图、换图、制作头像、壁纸或 GIF 动图时调用。生成动图时" + motion,
+		parameters: {
+			...IMAGE_TOOL.parameters,
+			required: [...IMAGE_TOOL.parameters.required, "animated"],
+			properties: {
+				...IMAGE_TOOL.parameters.properties,
+				animated: { type: "boolean", description: "仅当用户明确要求生成 GIF 或动图时填 true，普通绘图填 false。" },
+			},
+		},
+	};
+}
+
 /**
  * 构造画图请求。地址是 Google 的，走 Gemini 原生的 :generateContent
  * （Nano Banana 只有这一条路；Google 的 OpenAI 兼容层会把 /images/generations 转成已经下线的 Imagen :predict，直接 404）；
@@ -150,15 +171,21 @@ export async function generateImage(image, prompt, { timeout, policy }) {
 }
 
 /**
- * 检查图片能不能真正用上：大小要放得进 Surge 的本地存储，格式要是 Siri 认的三种。
+ * 检查文件大小、格式和 GIF 实际帧数。
  * @param {Uint8Array} bytes 图片字节
- * @returns {{mime:string,ext:string,width:number,height:number,known:boolean}} 图片格式和尺寸
+ * @param {string} [format] 请求的输出格式
+ * @returns {ReturnType<typeof describeImage>} 图片格式、尺寸和 GIF 帧数
  * @throws {UpstreamError} 图片太大或格式不支持时
  */
-export function inspectImage(bytes) {
-	if (bytes.length > MAX_IMAGE_BYTES) throw new UpstreamError(`图片太大（${megabytes(bytes.length)} MB），超过了本地能存的 ${megabytes(MAX_IMAGE_BYTES)} MB。请换更小的尺寸，或让绘图服务返回 JPEG。`);
+export function inspectImage(bytes, format) {
+	if (bytes.length > MAX_IMAGE_BYTES) throw new UpstreamError(`图片太大（${megabytes(bytes.length)} MB），超过了本地能存的 ${megabytes(MAX_IMAGE_BYTES)} MB。请缩小尺寸，动图还可以减少帧数。`);
 	const info = describeImage(bytes);
-	if (!info.known) throw new UpstreamError("上游返回的图片格式不支持（只支持 PNG、JPEG、WebP）。");
+	if (!info.known) throw new UpstreamError("上游返回的图片格式不支持（只支持 PNG、JPEG、WebP 和 GIF）。");
+	if (info.frames === 0) throw new UpstreamError("上游返回的 GIF 文件不完整，无法读取动画帧。");
+	if (format === "gif" && info.mime !== "image/gif") {
+		throw new UpstreamError("请求了 GIF 动图，上游实际返回 " + info.mime.slice(6).toUpperCase() + "。请确认账号有 GIF 权限，中转支持 output_format=gif。");
+	}
+	if (format === "gif" && info.frames < 2) throw new UpstreamError("上游返回的 GIF 只有一帧。请检查绘图模型和中转是否支持多帧 GIF。");
 	return info;
 }
 
@@ -167,12 +194,13 @@ export function inspectImage(bytes) {
  * 这个地址在千问图片所在的主机名下，会被模块里的图片脚本拦下并直接返回存好的图片，不会真的访问外网。
  * @param {Uint8Array} bytes 图片字节
  * @param {string} [b64] 上游直接返回的 Base64
+ * @param {string} [format] 请求的输出格式
  * @returns {{url:string,width:number,height:number}} 本地图片地址和图片尺寸
  * @throws {UpstreamError} 图片太大或格式不支持时
  */
-export function publishImage(bytes, b64) {
-	const info = inspectImage(bytes);
+export function publishImage(bytes, b64, format) {
+	const info = inspectImage(bytes, format);
 	const id = randomHex(32);
-	saveImage({ id, mime: info.mime, b64: b64 ?? bytesToBase64(bytes) });
+	saveImage({ id, mime: info.mime, frames: info.frames, b64: b64 ?? bytesToBase64(bytes) });
 	return { url: `https://${IMAGE_HOST}${IMAGE_PATH}${id}.${info.ext}`, width: info.width, height: info.height };
 }

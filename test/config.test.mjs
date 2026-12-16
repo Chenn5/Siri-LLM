@@ -289,3 +289,21 @@ test("绘图设置：中转默认不加参数，指定时带格式与质量，Go
 	assert.deepEqual(resolveImageConfig({ ...options, ImageProvider: "grok", GrokKey: "test" }).extra, {});
 	assert.equal(resolveConfig({ ...relay, Provider: "relay", RelayModel: "gpt-6.3-astra", RelayFormat: "responses" }).format, "responses");
 });
+
+test("GIF 使用独立的帧参数，显式静态格式和非 GPT Image 2.6 模型保持原来的行为", () => {
+	const args = { ImageProvider: "openai", OpenAIKey: "test", ImageCompression: "65", ImageQuality: "medium", ImageFrameCount: "12", ImageFrameDurationMs: "110" };
+	const gif = { output_format: "gif", frame_count: 12, frame_duration_ms: 110, quality: "medium" };
+	assert.deepEqual(resolveImageConfig({ ...args, ImageFormat: "gif" }).extra, gif);
+	const auto = resolveImageConfig(args);
+	assert.deepEqual(auto.gif, gif);
+	assert.deepEqual(auto.extra, { output_format: "jpeg", output_compression: 65, quality: "medium" });
+	assert.deepEqual(resolveImageConfig({ ...args, ImageModel: "gpt-image-2.6-sunburst" }).gif, gif);
+	assert.equal(resolveImageConfig({ ...args, ImageModel: "gpt-image-2.5-flare" }).gif, undefined);
+	const fixed = resolveImageConfig({ ...args, ImageFormat: "png" });
+	assert.equal(fixed.gif, undefined);
+	assert.deepEqual(fixed.extra, { output_format: "png", quality: "medium" });
+	const relay = { ImageProvider: "relay", RelayURL: "https://example.com", ImageModel: "custom", ImageFormat: "gif" };
+	assert.deepEqual(resolveImageConfig(relay).extra, { output_format: "gif", frame_count: 9, frame_duration_ms: 200 });
+	assert.deepEqual(resolveImageConfig({ ...args, ImageFormat: "gif", ImageProvider: "grok", GrokKey: "test" }).extra, {});
+	assert.equal(resolveImageConfig({ ...relay, ImageFrameCount: "17" }).ok, false);
+});

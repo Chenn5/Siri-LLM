@@ -5,7 +5,7 @@ import { bytesToBase64 } from "../src/bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH } from "../src/constants.mjs";
 import { MAX_IMAGE_BYTES, buildImageRequest, generateImage, inspectImage, parseImageResponse, publishImage } from "../src/image.mjs";
 import { loadImage } from "../src/state.mjs";
-import { fakeJpeg, fakePng, reply, startFakeProvider, startUpstream, stubHttp } from "./helpers.mjs";
+import { fakeJpeg, fakePng, penguinGif, reply, startFakeProvider, startUpstream, stubHttp } from "./helpers.mjs";
 
 const imageCfg = (baseURL, extra = {}) => ({ ok: true, provider: "relay", label: "中转", baseURL, key: "k-img", model: "img-1", extra });
 const storedKeys = () => [...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_"));
@@ -253,4 +253,14 @@ test("中转填写完整对话接口地址时，绘图仍使用同级的图片�
 		const req = buildImageRequest(imageCfg("https://relay.example/v1" + path), "sea");
 		assert.equal(req.url, "https://relay.example/v1/images/generations");
 	}
+});
+
+test("GIF 读取真实帧数，拒绝被替换的静态图、单帧和截断文件", () => {
+	const gif = penguinGif();
+	assert.deepEqual(inspectImage(gif, "gif"), { mime: "image/gif", ext: "gif", width: 320, height: 224, frames: 9, known: true });
+	const single = Buffer.from("47494638396101000100800000000000ffffff21fe022c2c002c00000000010001000002024401003b", "hex");
+	assert.equal(inspectImage(single).frames, 1, "注释块中的两个 0x2c 不算帧");
+	assert.throws(() => inspectImage(single, "gif"), /只有一帧/);
+	assert.throws(() => inspectImage(gif.subarray(0, -100), "gif"), /不完整/);
+	assert.throws(() => inspectImage(fakePng(320, 224), "gif"), /实际返回 PNG/);
 });

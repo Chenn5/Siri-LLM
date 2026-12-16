@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 | 对话模型 | 服务商 / 对话接口 | ChatGPT / Responses |
 | 对话模型 | 模型 | `gpt-6.3-astra` |
 | 绘图 | 服务商 / 模型 | ChatGPT / `gpt-image-2.6-flare` |
-| 绘图 | 输出格式 | JPEG、PNG 或 WebP |
+| 绘图 | 输出格式 | 默认、JPEG、PNG、WebP 或 GIF 动图 |
 | 绘图 | 生成质量 | 自动、低、中或高 |
 | 绘图 | 尺寸（宽×高） | `auto`、`1536x1024` 或 `1024x1536` |
 | 绘图 | 压缩参数 | JPEG 或 WebP 可填 0 到 100，留空采用服务商默认值 |
@@ -36,6 +36,16 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 - Siri 先问对话模型，再根据工具调用请求图片。到「概览 → 最近请求」看结果。「绘图」表示进入绘图流程，「仅文字」会说明对话服务拒绝工具调用的原因。
 - 内置 ChatGPT 默认通过 Responses 对话。绘图仍走 `/v1/images/generations`，使用中转时请确认它支持这两个接口。
 
+### 让 Siri 生成 GIF 动图
+
+使用 `gpt-image-2.6-flare` 或 `gpt-image-2.6-sunburst` 时，保留「输出格式 → 默认」，对 Siri 说「问千问，画一张小企鹅挥手的 GIF 动图，挥完回到原来的姿势，循环播放」。对话模型识别到动图请求才会切换格式，普通绘图仍用静态图。
+
+想让每次绘图都生成动图，进入「模型 → 绘图 → 输出格式」，选择「GIF 动图」并保存。建议尺寸用 `auto`。默认 9 帧，每帧 200 毫秒，一轮 1.8 秒。可以调到 2–16 帧、每帧 20–2000 毫秒。
+
+![挥手的小企鹅，9 帧循环样图](docs/penguin.gif)
+
+如果 Siri 只显示首帧，重新打开面板，点「模型 → 绘图 → 查看最近的 Siri 动图」，长按原图保存。回看直接读取本机缓存，不会产生新的绘图费用。
+
 ## 其他客户端
 
 [Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.stoverride)
@@ -44,10 +54,11 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 
 ## 已知限制
 
-- 本地只接收 PNG、JPEG 和 WebP，单张最多 18,000,000 字节。图片较大时还受设备内存和代理工具存储能力影响。
+- 支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。大图还受设备内存和代理工具存储能力影响。
+- OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
 - 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。
-- 版本 1.7.0 的 Shadowrocket 脚本经过本地模拟测试。18 MB 图片在 iPhone 上的实际表现待验证。
+- Shadowrocket 的本地模拟测试覆盖 GIF 原图和 18 MB 图片的存取。Siri 卡片能否播放动图、设备能否处理接近上限的大图，仍需在 iPhone 上确认。
 
 ## 来源与许可
 

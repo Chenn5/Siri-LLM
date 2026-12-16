@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { bundleOptions } from "../bundle-options.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
 import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, SIRI_HOST } from "../src/constants.mjs";
-import { fakePng, joinDeltas, parseFrames, reply, siriBody, startFakeProvider, startUpstream } from "./helpers.mjs";
+import { fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream } from "./helpers.mjs";
 import { createLoon, createQuantumultX, createShadowrocket, createStash } from "./platform-env.mjs";
 
 /**
@@ -332,4 +332,59 @@ test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能�
 	const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
 	assert.equal(served.response.headers["Content-Type"], "image/png");
 	assert.ok(Buffer.from(served.response.body).equals(Buffer.from(png)));
+});
+
+test("Shadowrocket 的 Responses 工具支持按需和固定 GIF，Siri 原样取回九帧动图", async t => {
+	const gif = penguinGif();
+	const up = await startFakeProvider({
+		chat: req => {
+			const args = { prompt: "penguin waving in a loop", caption: "挥手的小企鹅" };
+			if (req.body.tools[0].parameters.properties.animated) args.animated = true;
+			return { body: { output: [{ type: "function_call", name: "generate_image", arguments: JSON.stringify(args) }] } };
+		},
+		image: () => ({ body: { data: [{ b64_json: gif.toString("base64") }] } }),
+	});
+	t.after(() => up.close());
+	for (const format of ["default", "gif"]) {
+		const rocket = createShadowrocket();
+		rocket.route = url => url.replace("https://api.openai.com", up.url);
+		saveSettings(rocket, {
+			Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", ImageModel: "gpt-image-2.6-flare",
+			ImageFormat: format, ImageCompression: "75", ImageSize: "auto",
+		});
+		const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "问千问，画一张小企鹅挥手的 GIF 动图" }])) });
+		const frames = parseFrames(out.response.body);
+		assert.equal(joinDeltas(frames).json.content, "挥手的小企鹅");
+		const [chat, draw] = up.requests.splice(0);
+		assert.equal(chat.url, "/v1/responses");
+		assert.match(chat.body.tools[0].description, /GIF/);
+		assert.equal(Boolean(chat.body.tools[0].parameters.properties.animated), format === "default");
+		assert.equal(draw.url, "/v1/images/generations");
+		assert.deepEqual(draw.body, { model: "gpt-image-2.6-flare", prompt: "penguin waving in a loop", output_format: "gif", frame_count: 9, frame_duration_ms: 200 });
+		const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
+		assert.match(url, /[0-9a-f]{32}\.gif$/);
+		const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+		assert.equal(served.response.headers["Content-Type"], "image/gif");
+		assert.ok(Buffer.from(served.response.body).equals(gif));
+	}
+});
+
+test("同一轮 Siri 设置下，普通请求保留 JPEG 压缩，动图请求遇到静态结果提示实际格式", async t => {
+	let animated = false;
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [{ type: "function_call", name: "generate_image", arguments: JSON.stringify({ prompt: "a penguin", caption: "小企鹅", animated }) }] } }),
+		image: () => ({ body: { data: [{ b64_json: bytesToBase64(fakePng(32, 32)) }] } }),
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", ImageProvider: "openai", ImageCompression: "80" });
+	const request = text => run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text }])) });
+	await request("画一只小企鹅");
+	assert.deepEqual(up.requests[1].body, { model: "gpt-image-2.6-flare", prompt: "a penguin", output_format: "jpeg", output_compression: 80 });
+	animated = true;
+	const result = await request("画一只挥手的小企鹅，做成动图");
+	assert.match(joinDeltas(parseFrames(result.response.body)).json.content, /请求了 GIF 动图，上游实际返回 PNG/);
+	assert.equal(up.requests.length, 4);
+	assert.equal(JSON.parse(rocket.store.get("SiriLLM")).images.length, 1);
 });

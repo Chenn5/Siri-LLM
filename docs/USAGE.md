@@ -63,7 +63,9 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 | `DeepSeekKey`、`DeepSeekModel` | DeepSeek 的密钥和模型名 |
 | `RelayURL`、`RelayKey`、`RelayModel`、`RelayFormat` | 普通中转的地址、密钥、模型名和格式（`openai`、`responses` 或 `anthropic`） |
 | `OpenAIFormat` | 内置 ChatGPT 对话接口，默认 `responses`，选 `openai` 使用 Chat Completions |
-| `ImageFormat` | `default`、`jpeg`、`png` 或 `webp` |
+| `ImageFormat` | `default`、`jpeg`、`png`、`webp` 或 `gif` |
+| `ImageFrameCount` | GIF 帧数，2 到 16，默认 9 |
+| `ImageFrameDurationMs` | GIF 每帧时长，20 到 2000 毫秒，默认 200 |
 | `ImageQuality` | `auto`、`low`、`medium` 或 `high` |
 | `ImageSize` | `auto` 或宽×高，例如 `1536x1024` |
 | `ImageCompression` | JPEG 和 WebP 的 `output_compression`，范围 0 到 100，留空使用服务商默认值 |
@@ -158,23 +160,40 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 | `ImageProvider` | 默认模型 | 密钥用哪一项 |
 | --- | --- | --- |
 | `grok` | `grok-imagine-image-2.0` | `GrokKey` |
-| `openai` | `gpt-image-2.6-flare`（默认 JPEG，可改成 PNG 或 WebP） | `OpenAIKey` |
+| `openai` | `gpt-image-2.6-flare`（默认 JPEG，可选 PNG、WebP 或 GIF） | `OpenAIKey` |
 | `gemini` | `gemini-nano-banana-3` | `GeminiKey` |
 | `relay` | 必须填 `ImageModel` | `RelayKey`，地址用 `RelayURL` |
 
 - Gemini 画图走原生的 `:generateContent`，需要付费的密钥。Imagen 系列已经下线，填了会直接提示。
 - 自定义服务商或中转的地址是 `generativelanguage.googleapis.com` 时，画图也走 Gemini 原生接口；别的地址一律用 OpenAI 风格的 `/images/generations`。
 - 对话模型需要支持工具调用。对话接口拒绝工具时，Siri 会说明原因，剩余时间足够就继续提供文字回答。「最近请求」显示「仅文字」。若选择了 `gpt-6.3-astra`，请用 Responses 对话。
-- 在「模型 → 绘图」设置格式、生成质量和尺寸。用 `auto` 自动选择尺寸，也可输入 `1024x1536`、`1536×1024` 等数值。可用尺寸由模型决定。选择 JPEG 或 WebP 时可设置压缩参数，选择 PNG 时不发送压缩参数。
+- 在「模型 → 绘图」设置格式、生成质量和尺寸。用 `auto` 自动选择尺寸，也可输入 `1024x1536`、`1536×1024` 等数值。可用尺寸由模型决定。选择 JPEG 或 WebP 时可设置压缩参数，选择 PNG 或 GIF 时不发送压缩参数。
 - 中转和自定义服务商默认沿用上游的输出格式。设置了绘图参数后，面板测试和 Siri 均会带上它们。Grok 和 Google 原生绘图使用各自的默认设置。
 - Claude、DeepSeek 自己不能画图，可以用它们对话、用别家画图。
 - 单张图片最大 18 MB。最多保留最近 5 张，合计不超过 12 个存储块，超过后按从旧到新的顺序清理。
 - 画图比对话慢，建议 `Timeout` 设到 60 秒以上。对话和画图共用这一个时间额度；画图的生成和下载加起来不超过它。
 - 要让 Surge 能拦下图片请求，模块会把 `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com` 加进 MITM 主机名。千问真实生成的图片路径不一样，不会被拦。
 
-### 视频
+### GIF 动图
 
-不支持，也不需要做：千问自己也不能生成视频。抓包里的回答只是一段文字，请求里的 `server_tools` 也只有画图、文件、浏览器三种。内置提示词会让模型照样回答：说明无法生成视频，并给出可以交给视频工具的提示词。
+**按需生成。** 使用 `gpt-image-2.6-flare` 或 `gpt-image-2.6-sunburst` 并选择「默认」时，试着说「问千问，生成一张 GIF 动图，小企鹅挥手两次，最后回到起始姿势，镜头固定」。对话模型会决定是否请求动图。固定选择 JPEG、PNG 或 WebP 时，始终保留所选格式。
+
+**每次生成。** 在「模型 → 绘图 → 输出格式」选「GIF 动图」。此时 Siri 和「画一张试试」都会请求 GIF，也适用于提供 GIF 接口的中转模型别名。帧数和时长保存后，切回「默认」仍会用于按需生成的动图。
+
+| 预期效果 | 帧数 | 每帧时长 | 一轮时长 |
+| --- | --- | --- | --- |
+| 挥手、点头 | 9 | 200 毫秒 | 1.8 秒 |
+| 节奏更快 | 9 | 100 毫秒 | 0.9 秒 |
+| 增加动作细节 | 15 | 120 毫秒 | 1.8 秒 |
+
+**查看原图。** 面板试画会显示实际返回的帧数，可以长按图片保存。Siri 生成的 GIF 则保存在本机。重新打开「模型 → 绘图」，点击「查看最近的 Siri 动图」即可回看，后续生成的静态图不会直接替换这个入口。旧图会随缓存清理，想保留的请及时保存。
+
+#### 使用限制
+
+- OpenAI 需要所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)。中转需透传 `output_format`、`frame_count` 和 `frame_duration_ms`。上游返回其他格式或单帧 GIF 时，面板和 Siri 会提示原因。
+- [GIF 参数说明](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)规定每帧时长按 10 毫秒取整。尺寸指单帧宽高，建议用 `auto`。手动设置时宽高都要为 16 的倍数。总像素超限或文件超过 18 MB 时，减少帧数或缩小尺寸。
+- 面板试画直接请求绘图服务，结果仅在当前页面预览。回看本机缓存无须再次请求服务商。
+- 模块支持 GIF 图片。请求生成视频时，Siri 会提供可用于视频工具的提示词。
 
 ## 账号名与余额
 

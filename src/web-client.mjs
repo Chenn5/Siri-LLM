@@ -324,7 +324,7 @@ export function client(boot) {
 
 	/** 测试结果：第一行是状态，下面是内容 */
 	const resultRow = ({ ok, meta, body, image }) =>
-		h("div", { class: "row block result " + (ok ? "good" : "bad") }, h("div", { class: "meta" }, meta), body ? h("div", { class: "reply" }, body) : null, image ? h("img", { src: image, alt: "测试画出的图片" }) : null);
+		h("div", { class: "row block result " + (ok ? "good" : "bad") }, h("div", { class: "meta" }, meta), body ? h("div", { class: "reply" }, body) : null, image ? h("img", { src: image, alt: "绘图结果" }) : null);
 
 	/** 开关：点一下在打开和关闭之间切换 */
 	const switchControl = (on, name, onchange) =>
@@ -598,6 +598,7 @@ export function client(boot) {
 				options: [
 					{ value: "default", label: builtin ? "默认（JPEG）" : "服务商默认" },
 					{ value: "jpeg", label: "JPEG" }, { value: "png", label: "PNG" }, { value: "webp", label: "WebP" },
+					{ value: "gif", label: "GIF 动图" },
 				],
 			}),
 			selectRow({
@@ -609,7 +610,24 @@ export function client(boot) {
 		if (format === "jpeg" || format === "webp" || (builtin && format === "default")) {
 			rows.push(textRow({ title: "压缩参数", name: "ImageCompression", numeric: true, placeholder: "0–100，留空用默认值" }));
 		}
+		if (format === "default") rows.push(row(h("div", { class: "hint" }, "使用 GPT Image 2.6 时，可以直接对 Siri 说「画一张 GIF 动图」。选择「GIF 动图」可调整帧数和速度。")));
+		if (format === "gif") {
+			rows.push(
+				textRow({ title: "帧数", name: "ImageFrameCount", numeric: true, placeholder: "2–16，默认 9" }),
+				textRow({ title: "每帧时长（毫秒）", name: "ImageFrameDurationMs", numeric: true, placeholder: "20–2000，默认 200" }),
+				row(h("div", { class: "hint" }, "2–16 帧，每帧 20–2000 毫秒。建议尺寸选 auto。服务商需支持 GIF，账号需有相应权限。")),
+			);
+		}
 		return rows;
+	};
+
+	const drawingResult = result => {
+		if (!result.ok) return resultRow({ ok: false, meta: ["失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : ""].filter(Boolean).join(SEP), body: result.error });
+		const details = result.cached
+			? ["最近的 Siri 动图", "GIF"]
+			: ["成功", seconds(result.ms), result.label, result.model, result.mime.split("/")[1].toUpperCase(), result.width + "×" + result.height, Math.round(result.size / 1024) + " KB"];
+		if (result.frames) details.push(result.frames + " 帧");
+		return resultRow({ ok: true, meta: details.join(SEP), body: result.frames ? "长按图片可保存 GIF 原图。" : "", image: "data:" + result.mime + ";base64," + result.b64 });
 	};
 
 	const imageCard = () => {
@@ -619,15 +637,14 @@ export function client(boot) {
 		if (item) {
 			rows.push(textRow({ title: "模型", name: "ImageModel", placeholder: item.image.model || "必填", after: linkButton("选择", () => pickModel("image")) }));
 			if (item.id !== chat.id) rows.push(secretRow("密钥", item), clearKeyRow(item, "image"));
-			rows.push(...imageOptions(item));
-			rows.push(areaRow({ value: ui.drawText, placeholder: "画什么，不填就画一只小企鹅", rows: 2, oninput: event => (ui.drawText = event.target.value) }));
-			rows.push(actionRow(button({ text: "画一张试试", primary: true, busy: ui.drawBusy, onclick: runDraw })));
-			if (ui.drawBusy) rows.push(wait("正在等待画图，最多 55 秒。"));
-			else if (ui.drawResult) {
-				const result = ui.drawResult;
-				const meta = [result.ok ? "成功" : "失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : "", result.ok ? result.mime.split("/")[1].toUpperCase() + SEP + result.width + "×" + result.height + SEP + Math.round(result.size / 1024) + " KB" : ""].filter(Boolean).join(SEP);
-				rows.push(resultRow({ ok: result.ok, meta, body: result.ok ? "" : result.error, image: result.ok ? "data:" + result.mime + ";base64," + result.b64 : null }));
-			}
+			const options = imageOptions(item);
+			const gif = options.length > 0 && val("ImageFormat") === "gif";
+			rows.push(...options);
+			rows.push(areaRow({ value: ui.drawText, placeholder: gif ? "描述动作和循环方式，不填就画一只挥手的小企鹅" : "画什么，不填就画一只小企鹅", rows: 2, oninput: event => (ui.drawText = event.target.value) }));
+			rows.push(actionRow(button({ text: "画一张试试", primary: true, busy: ui.drawBusy === "draw", disabled: ui.drawBusy, onclick: () => runDraw(false) })));
+			if (gif || view.hasGif) rows.push(actionRow(button({ text: "查看最近的 Siri 动图", busy: ui.drawBusy === "cache", disabled: ui.drawBusy, onclick: () => runDraw(true) })));
+			if (ui.drawBusy) rows.push(wait(ui.drawBusy === "cache" ? "正在读取本机缓存。" : "正在等待画图，最多 55 秒。"));
+			else if (ui.drawResult) rows.push(drawingResult(ui.drawResult));
 		}
 		const same = item && item.id === chat.id ? "和对话用的是同一把密钥。\n" : "";
 		return group("绘图", rows, item ? same + "对话模型需要支持工具调用。单张图片最多 " + view.limits.imageMB + " MB。" : "选一家，就能让 Siri 画图。\n画图和对话用同一家的密钥。");
@@ -945,6 +962,10 @@ export function client(boot) {
 
 	/** 把接口返回的运行信息放进 view，并重画受影响的卡片（不动设置项，不打断正在输入的内容） */
 	function applyRuntime(result) {
+		if (view.hasGif !== result.hasGif) {
+			view.hasGif = result.hasGif;
+			renderOne("image");
+		}
 		Object.assign(view, { status: result.status, config: result.config, stats: result.stats, history: result.history });
 		for (const id of ["hero", "stats", "takeover", "history"]) renderOne(id);
 		chrome.header.replaceChildren(...headerKids());
@@ -983,11 +1004,11 @@ export function client(boot) {
 		reloadStatus();
 	}
 
-	async function runDraw() {
-		ui.drawBusy = true;
+	async function runDraw(cached) {
+		ui.drawBusy = cached ? "cache" : "draw";
 		ui.drawResult = null;
 		renderOne("image");
-		ui.drawResult = await api("draw", { values: draft, prompt: ui.drawText });
+		ui.drawResult = cached ? await api("last-gif") : await api("draw", { values: draft, prompt: ui.drawText });
 		ui.drawBusy = false;
 		renderOne("image");
 	}

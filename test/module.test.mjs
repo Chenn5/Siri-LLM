@@ -97,7 +97,8 @@ test("四条拦截规则各自只命中该命中的地址，且都不含逗号�
 	assert.ok(image.test(`${local}.png`));
 	assert.ok(image.test(`${local}.jpg?Expires=1`));
 	assert.ok(image.test(`${local}.webp`));
-	assert.ok(!image.test(`${local}.gif`));
+	assert.ok(image.test(`${local}.gif`));
+	assert.ok(!image.test(`${local}.svg`));
 	assert.ok(!image.test(`https://${IMAGE_HOST}/yabuli/image-generation/prod/final/20261105/a6a1d2df97c07a8fcd0b22f6dcdb9420.png`), "千问真实生成的图片不拦截");
 
 	const web = new RegExp(PATTERNS.web);

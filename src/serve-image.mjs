@@ -13,7 +13,7 @@ const NOT_FOUND = Uint8Array.from("Not Found", char => char.charCodeAt(0));
 export function run() {
 	try {
 		setLogLevel(loadArgs().LogLevel);
-		const id = /\/([0-9a-f]+)\.(?:png|jpg|webp)(?:\?.*)?$/.exec(globalThis.$request?.url ?? "")?.[1];
+		const id = /\/([0-9a-f]+)\.(?:png|jpg|webp|gif)(?:\?.*)?$/.exec(globalThis.$request?.url ?? "")?.[1];
 		const image = id ? loadImage(id) : null;
 		if (!image) {
 			log.warn(`本地没有这张图片：${id ?? "地址格式不对"}`);

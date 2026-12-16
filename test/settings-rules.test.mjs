@@ -147,11 +147,20 @@ test("视觉智能提示词：和系统提示词一样（保留引号、换行�
 });
 
 test("绘图参数：允许自动尺寸和手机乘号，拦下不支持的格式、负数和越界压缩值", () => {
-	for (const [key, raw] of [["ImageFormat", "gif"], ["ImageQuality", "hi"], ["ImageSize", "0x1024"], ["ImageSize", "1024"], ["ImageCompression", "101"], ["ImageCompression", "-1"], ["OpenAIFormat", "invalid"]]) {
+	for (const [key, raw] of [["ImageFormat", "svg"], ["ImageQuality", "hi"], ["ImageSize", "0x1024"], ["ImageSize", "1024"], ["ImageCompression", "101"], ["ImageCompression", "-1"], ["OpenAIFormat", "invalid"]]) {
 		assert.ok(check(key, raw).error, key);
 	}
 	assert.equal(check("ImageSize", "1536 × 1024").value, "1536x1024");
 	assert.equal(check("ImageSize", "").value, "auto");
 	assert.equal(check("ImageCompression", "100").value, "100");
 	assert.equal(check("RelayFormat", "Responses").value, "responses");
+});
+
+test("GIF 帧数和时长按整数校验，留空用默认值", () => {
+	assert.equal(check("ImageFormat", " GIF ").value, "gif");
+	for (const [field, min, max, value] of [["ImageFrameCount", 2, 16, "9"], ["ImageFrameDurationMs", 20, 2000, "200"]]) {
+		assert.equal(check(field, "").value, value);
+		for (const n of [min, max]) assert.equal(check(field, String(n)).value, String(n));
+		for (const n of [min - 1, max + 1, min + 0.5, "abc"]) assert.ok(check(field, String(n)).error);
+	}
 });
