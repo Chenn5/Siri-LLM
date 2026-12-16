@@ -19,7 +19,20 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 
 3. 进入 **iOS 设置 → 千问 → 反馈与申诉**，在面板的「设置 → 关于」确认版本。首次使用可直接在「模型」页配置服务商。
 
-**升级到 2.5.0** 时，请关闭旧面板，更新正在使用的模块和脚本，重连小火箭，再从「反馈与申诉」打开新面板。已有设置可以沿用。
+**升级到 2.6.0** 时，请关闭旧面板，更新正在使用的模块和脚本，重连小火箭，再从「反馈与申诉」打开新面板。已有设置可以沿用。
+
+### 隐私保护
+
+在「iOS 设置 → 千问 → 反馈与申诉 → 设置」管理两项默认开启的开关。
+
+| 开关 | 用途 |
+|---|---|
+| 禁止异常回退 | 已接管的请求无法解析或脚本执行异常时，在手机上返回错误。在「概览 → 阶段日志」可见「已阻止异常回退」 |
+| 云端图片存储 | 截图版通过 Responses 保存图片会话，支持跨会话追问。关闭后仍会上传图片识别，请求服务商不保存本轮响应 |
+
+在「设置 → 云端图片记录 → 查看记录」查看时间、模型和已记录的响应数。可删除一个会话，也可清空当前服务商的已知记录。每次都需确认。关闭存储或清除统计会保留删除入口。[管理与删除说明](docs/USAGE.md#云端图片记录)
+
+模块日志不再输出请求正文或上游报错原文。「最近请求」中的来源链接去掉网址参数，Siri 回答中的链接保持完整。
 
 ### 密钥和脚本更新
 
@@ -51,7 +64,7 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 
 ## 排查 Siri 调用时断开
 
-更新模块和脚本后，重新打开「反馈与申诉」。在「设置 → 关于」确认面板版本，新请求下方的「脚本 2.5.0」表示实际处理该次对话的版本。
+更新模块和脚本后，重新打开「反馈与申诉」。在「设置 → 关于」确认面板版本，新请求下方的「脚本 2.6.0」表示实际处理该次对话的版本。
 
 - Siri 没显示回答时，在「概览 → 最近请求」点「回看最近保存的回答」。按显示的时间确认是哪次回答。仅查看本机一小时内保存的最后一条，不会再次调用模型。
 - 小火箭断开后，重连并在「最近请求」下方的「阶段日志」点「刷新」。展开对应时间的记录，查看中断前保存到了哪一步。「回复已打包」表示脚本已准备好响应，无法确认 Siri 是否显示。[查看阶段说明](docs/USAGE.md#阶段日志)。
@@ -115,12 +128,12 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 ## 已知限制
 
 - 模型和中转需支持 [Responses 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。搜索可能单独计费。Siri 卡片中的链接样式由 iOS 决定，面板提供可点开的来源。
-- 截图版的图片和同一会话中的上下文会保存在模型服务商处。[OpenAI 默认保留响应至少 30 天](https://developers.openai.com/api/docs/guides/your-data)，[追问时历史输入参与计费](https://developers.openai.com/api/docs/guides/conversation-state)。本机关联在一小时无新回答后失效。希望只用本地追问缓存时，请使用主版。
+- 启用云端图片存储后，服务商会保存截图版的图片及同一会话的上下文。[OpenAI 默认保留响应至少 30 天](https://developers.openai.com/api/docs/guides/your-data)，[追问时历史输入参与计费](https://developers.openai.com/api/docs/guides/conversation-state)。本机关联在一小时无新回答后失效。希望只用本地追问缓存时，请使用主版。
 - 输入图片按原格式转发，支持的格式取决于模型和中转。主版大图可能超出[追问缓存](docs/USAGE.md#追问)，需要看原图时请重新发送。
 - 绘图输出支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。
 - OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
-- 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。
+- 需要 iOS 已能把 Siri 请求交给千问。手动关闭接管的功能会继续使用千问。代理断开、规则未命中或脚本未运行时，模块无法拦截请求。
 - Shadowrocket 的本地模拟测试覆盖联网搜索、先搜索再画 GIF、18 MB 图片输入和绘图结果存取。真机上的大图处理能力受设备内存、代理工具和服务商限制，动图播放效果取决于 iOS。
 
 ## 来源与许可

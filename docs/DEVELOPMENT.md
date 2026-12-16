@@ -63,6 +63,9 @@ src/balance.mjs      余额查询（带缓存）
 src/siri.mjs         Siri（千问协议）的请求解析与响应事件生成（文字、画图）
 src/state.mjs        请求结果和请求记录、余额缓存、本地图片的持久化
 src/stages.mjs       单独持久化脚本处理进度，保留最近 8 次执行
+src/cloud.mjs        按图片会话登记服务商响应标识
+src/cloud-delete.mjs 按服务商及原接口分批删除，汇总确认结果
+src/privacy.mjs      清理诊断记录和搜索来源中的敏感信息
 src/session.mjs      追问的前文：回答后存下对话，追问时按会话号取回
 src/bytes.mjs        base64（解码不复制长字符串，省手机内存）与图片格式 / 尺寸识别
 src/budget.mjs       一次问话里共用的时间额度
@@ -108,15 +111,19 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 `src/screen.mjs` 分离超过 64 KiB 的 Base64 字段，保留字节视图，解码其余 JSON。`src/llm.mjs` 先序列化文字和参数，按图片出现顺序将原始 Base64 写入最终的 UTF-8 请求体，保留 JSON 中已转义的斜杠。`src/main.mjs` 按 UTF-8 字节返回事件流。`ScreenCloud` 标识截图版，即使代理工具按字符串交付某轮消息，仍能在同一个会话内追问。
 
-截图版的 Siri 对话、视觉智能在首张图片进入 Responses 时设置 `store: true`。`src/session.mjs` 在 `SiriZhiLianSessions` 对应会话中保存文字和 `cloud`，不保存输入图片。`cloud` 记录服务商、接口地址、模型和上游响应 ID。下一轮 `previous_response_id` 指向最近成功的响应，`input` 仅包含新增消息和需要交还的 `function_call_output`。普通 JSON 和流式 `response.completed` 都从完整响应对象读取 ID。上游 ID 不写入阶段日志、最近请求或 Siri 回复。
+截图版开启云端图片存储后，Siri 对话、视觉智能在首张图片进入 Responses 时设置 `store: true`。`src/session.mjs` 在 `SiriZhiLianSessions` 对应会话中保存文字和 `cloud`，不保存输入图片。`cloud` 记录服务商、接口地址、模型和上游响应 ID。下一轮 `previous_response_id` 指向最近成功的响应，`input` 仅包含新增消息和需要交还的 `function_call_output`。普通 JSON 和流式 `response.completed` 都从完整响应对象读取 ID。上游 ID 不写入阶段日志、最近请求或 Siri 回复。
 
 最近的图片会话带有 `cloud.latest` 标记，在现有 6 段会话中保留一个位置。一小时没有成功回答就过期。新会话未附图、问题开头明确提到上张图时，`src/main.mjs` 检查服务商、接口地址和模型，匹配后只提交当前问题及必要的工具结果。成功时把标记移到新会话。原会话仍可单独追问，失效时只解除对应关联。新图未返回标识时清除旧标记，避免选中更早的图。
 
-同一会话连续追问、重新唤起 Siri、服务商拒绝存储和 18 MB 边界可用 `node --test --test-name-pattern="截图版" test/platform-runtime.test.mjs` 验证。
+`SiriZhiLianCloudImages` 独立于一小时的追问缓存。`cloud.group` 在重新唤起 Siri 时沿用，解析 Responses 响应时登记每轮标识。`cloud-list` 返回本机分组号和摘要。`cloud-delete` 从当前生效设置读取接口与认证信息，核对原服务商和地址后，每批从后向前处理最多四条，客户端用 `next` 继续上一批。仅移除 2xx 且 `deleted: true` 和 `id` 匹配的响应。失败或未确认的条目可再次请求删除。
+
+同一会话连续追问、重新唤起 Siri、删除和重试、服务商拒绝存储和 18 MB 边界可用 `node --test --test-name-pattern="截图版" test/platform-runtime.test.mjs` 验证。
 
 模型请求体为字节时，`callModel` 同时启用 `$httpClient` 的 `binary-mode`。`responseText` 从 `body` 或 `bodyBytes` 读取正文，按 UTF-8 解码字节，再交给 JSON 或事件流解析器。阶段日志记录正文类型、HTTP 状态码和可用的字节数。
 
 ## 阶段日志
+
+`BlockFallback` 默认开启。未识别请求和处理异常时交出本机响应，Quantumult X 因此也不会调用 `forward`。`src/privacy.mjs` 在写入和读取请求记录时处理错误摘要与来源链接。控制台仅输出固定事件和必要的运行数据。
 
 `SiriZhiLianStages` 独立于请求统计。每次脚本执行生成一个本机编号，按阶段写入时间、固定名称、字节数和 HTTP 状态码。模型响应无正文时，`declaredBytes` 只记录响应头中明确给出的 `Content-Length`。终态只表示脚本完成处理、失败或放行。`last.trace` 随最后一次结果保存，面板用它补全缺失的阶段。`last-answer` 仅在用户点击时读取最近保存的助手消息，普通状态查询不读取会话。`test/platform-runtime.test.mjs` 在模拟的模型请求尚未返回时拷贝持久化存储，用新面板读取，验证没有最终结果时仍能查到进度。
 
@@ -130,7 +137,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 `src/web-post.mjs` 与页面程序一同嵌入 HTML。浏览器为每次操作生成独立的 32 字节临时密钥，先向同源接口发送临时密钥和检查标识。只有响应中的确认值与本机页面预置值一致，才用 Web Crypto 和新的 12 字节随机 IV 加密令牌、操作名及提交数据。两次 POST 都禁止重定向、缓存、Cookie 和来源地址。
 
-`src/web-seal.mjs` 通过 `@noble/ciphers` 解密 AES-256-GCM。代理工具按操作名暂存密钥，30 秒后失效，验证前即取出并清除。密文、操作名和访问令牌均通过验证后才调用业务接口。`test/panel-disconnect.test.mjs` 覆盖检查前后断连、浏览器无法加密、密文损坏、超时和重复提交。`bundle-options.mjs` 在构建时压缩网页程序，打开面板时用 `fflate` 解压。
+`src/web-seal.mjs` 通过 `@noble/ciphers` 解密 AES-256-GCM。代理工具按操作名暂存密钥，30 秒后失效，验证前即取出并清除。密文、操作名和访问令牌均通过验证后才调用业务接口。`test/panel-disconnect.test.mjs` 覆盖检查前后断连、浏览器无法加密、密文损坏、超时和重复提交。`bundle-options.mjs` 在构建时分别压缩网页程序和样式，打开面板时用 `fflate` 解压。
 
 ## 构建和发布
 
