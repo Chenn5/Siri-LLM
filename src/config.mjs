@@ -25,6 +25,12 @@ export const defaultSystemPrompt = canDraw => [...PROMPT_BASE, PROMPT_TRIGGER, P
 /** 账号名默认显示什么：模型名和余额（没有余额的服务商只显示模型名） */
 export const DEFAULT_ACCOUNT_TEXT = "{model} · {balance}";
 
+/** 联网搜索只用于 Responses 对话。 */
+export function webSearchMode(raw) {
+	const value = raw.trim().toLowerCase() || "off";
+	return ["off", "auto", "required"].includes(value) ? { value } : { error: "联网搜索请选择关闭、自动或强制搜索。" };
+}
+
 /** 等待模型的时间（秒）：默认值与允许范围。上限要小于模块里脚本自身的超时（120 秒） */
 export const TIMEOUT = { default: 60, min: 10, max: 110 };
 
@@ -253,7 +259,7 @@ function resolveBuiltin(name, text) {
 /**
  * 把参数整理成一份可直接用的配置。
  * @param {Record<string, string>} args parseArgument 的结果（再加上设置面板里保存的）
- * @returns {object} 成功时 { ok: true, provider, label, format, baseURL, key, model, vision, site, maxTokensField, thirdParty, maxTokens, timeout, policy, system, composePrompt, visionPrompt, image, accountText }，
+ * @returns {object} 成功时 { ok: true, provider, label, format, baseURL, key, model, vision, site, maxTokensField, thirdParty, webSearch, maxTokens, timeout, policy, system, composePrompt, visionPrompt, image, accountText }，
  *   自定义服务商还可能有 apiVersion（Azure）、userAgent、headers、body；
  *   失败时 { ok: false, error, provider?, label?, model? }（面板和 Siri 里直接显示 error）
  */
@@ -266,10 +272,13 @@ export function resolveConfig(args) {
 	const base = customId ? resolveCustom(args, customId) : resolveBuiltin(name, text);
 	if (!base.ok) return base;
 
+	const search = webSearchMode(base.format === "responses" ? text("WebSearch") : "");
+	if (search.error) return { ok: false, provider: base.provider, label: base.label, model: base.model, error: search.error };
 	const image = resolveImageConfig(args);
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {
 		...base,
+		webSearch: search.value,
 		maxTokens: maxTokens > 0 ? maxTokens : undefined,
 		timeout: Math.min(TIMEOUT.max, Math.max(TIMEOUT.min, Number.parseInt(text("Timeout"), 10) || TIMEOUT.default)),
 		policy: text("Policy") || undefined,

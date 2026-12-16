@@ -356,10 +356,38 @@ export function client(boot) {
 	/** 一类请求在界面上用的图标 */
 	const FEATURE_ICON = { chat: "message", compose: "pen", vision: "eye", account: "user" };
 
+	const searchLabel = item => {
+		if (item.search === "used") return item.sources?.length ? "已搜索" : "已搜索，未返回链接";
+		return { skipped: "未见搜索记录", failed: "搜索失败", unknown: "搜索未确认" }[item.search] || "";
+	};
+	const sourceAnchor = (source, text) => h("a", { class: "citation", href: source.url, target: "_blank", rel: "noopener noreferrer" }, text || source.title);
+	const sourcesRow = sources => sources?.length ? h(
+		"details", { class: "sources" },
+		h("summary", {}, "网页来源（" + sources.length + "）"),
+		sources.map(source => sourceAnchor(source, source.title + SEP + source.url.split("/")[2])),
+	) : null;
+
+	/** 只把接口标注过的网页转换成链接，回答的其余部分始终按纯文字显示。 */
+	const linkedReply = (text, sources) => {
+		if (!sources?.length) return text;
+		const content = [];
+		let offset = 0;
+		for (const match of text.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/gi)) {
+			const source = sources.find(item => item.url === match[2] || item.url.replaceAll("(", "%28").replaceAll(")", "%29") === match[2]);
+			if (!source) continue;
+			content.push(text.slice(offset, match.index), sourceAnchor(source, match[1]));
+			offset = match.index + match[0].length;
+		}
+		return [...content, text.slice(offset)];
+	};
+
 	/** 测试结果（概览和模型页共用） */
 	const testResultRow = result => {
-		const meta = [result.ok ? "成功" : "失败", result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : ""].filter(Boolean).join(SEP);
-		return resultRow({ ok: result.ok, meta, body: result.ok ? result.reply || "（模型没有返回内容）" : result.error });
+		const meta = [result.ok ? "成功" : "失败", searchLabel(result), result.ms === undefined ? "" : seconds(result.ms), result.label ? result.label + SEP + result.model : ""].filter(Boolean).join(SEP);
+		const body = result.ok ? linkedReply(result.reply || "（模型没有返回内容）", result.sources) : result.error;
+		const resultNode = resultRow({ ok: result.ok, meta, body });
+		if (result.sources?.length) resultNode.append(sourcesRow(result.sources));
+		return resultNode;
 	};
 
 	const heroCard = () => {
@@ -409,13 +437,13 @@ export function client(boot) {
 	const logRow = entry => {
 		const tone = entry.pass || entry.warning ? "muted" : entry.ok ? "good" : "bad";
 		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : "");
-		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, entry.chars ? entry.chars + " 字" : "", entry.model];
+		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, searchLabel(entry), entry.chars ? entry.chars + " 字" : "", entry.model];
 		return h(
 			"div",
 			{ class: "row log" },
 			chip(FEATURE_ICON[entry.feature] || "message", tone),
-			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).join(SEP)), entry.error || entry.warning ? h("p", { class: "err" }, entry.error || entry.warning) : null),
-			badge(entry.pass ? "放行" : entry.warning ? "仅文字" : entry.ok ? "成功" : "失败", tone),
+			grow(h("p", { class: "l1" }, name), h("p", { class: "l2" }, detail.filter(Boolean).join(SEP)), entry.error || entry.warning ? h("p", { class: "err" }, entry.error || entry.warning) : null, sourcesRow(entry.sources)),
+			badge(entry.pass ? "放行" : !entry.ok ? "失败" : entry.warning ? entry.search ? "未联网" : "仅文字" : "成功", tone),
 		);
 	};
 
@@ -431,6 +459,14 @@ export function client(boot) {
 
 	const ADD = "__add__";
 	const MODEL_HINT = "";
+
+	const searchRows = () => [
+		selectRow({
+			title: "联网搜索", name: "WebSearch", fallback: "off", after: () => renderOne("model"),
+			options: [{ value: "off", label: "关闭" }, { value: "auto", label: "自动" }, { value: "required", label: "强制搜索" }],
+		}),
+		row(h("div", { class: "hint" }, "自动模式由模型按需搜索。强制模式要求每次对话先搜索，未确认时会提示失败。搜索可能单独计费。")),
+	];
 
 	/** 下拉框里要有的选项：内置的和自定义的；当前值指着一份已经删掉的自定义服务商时，补一项「已删除」，免得显示成一串编号 */
 	const providerOptions = (name, first) => {
@@ -481,6 +517,7 @@ export function client(boot) {
 			textRow({ title: info.modelTitle, name: field("Model"), placeholder: "必填", after: item.format === "azure" ? null : linkButton("选择", () => pickModel("chat")) }),
 			secretRow("密钥", item),
 			clearKeyRow(item, "model"),
+			...(item.format === "responses" ? searchRows() : []),
 			h(
 				"div",
 				{
@@ -515,7 +552,7 @@ export function client(boot) {
 				}),
 				textRow({ title: "User-Agent", name: field("UserAgent"), placeholder: view.defaults.userAgent }),
 				areaRow({ title: "额外请求头", hint: "一行一个「名称: 值」，值只能是英文。", value: val(field("Headers")), placeholder: "HTTP-Referer: https://example.com\nX-Title: Siri", rows: 3, oninput: event => edit(field("Headers"), event.target.value) }),
-				areaRow({ title: "额外请求体参数", hint: "写成 JSON 对象，会合并进每次请求，同名的以这里为准。\n推理模型想关掉思考，一般在这里加一个参数，具体看服务商的文档。", value: val(field("Body")), placeholder: '{"enable_thinking": false}', rows: 3, oninput: event => edit(field("Body"), event.target.value) }),
+				areaRow({ title: "额外请求体参数", hint: "写成 JSON 对象，会合并进每次请求。Responses 的搜索和绘图工具以面板设置为准。\n推理模型想关掉思考，一般在这里加一个参数，具体看服务商的文档。", value: val(field("Body")), placeholder: '{"enable_thinking": false}', rows: 3, oninput: event => edit(field("Body"), event.target.value) }),
 			);
 			if (item.format === "openai" || item.format === "azure") {
 				rows.push(
@@ -570,6 +607,7 @@ export function client(boot) {
 		}
 		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", after: linkButton("选择", () => pickModel("chat")) }));
 		rows.push(secretRow("密钥", item), clearKeyRow(item, "model"));
+		if ((item.id === "openai" && val("OpenAIFormat") === "responses") || (item.relay && val("RelayFormat") === "responses")) rows.push(...searchRows());
 		if (item.id === "openai") return group("对话模型", rows, "使用 GPT-6.3 Astra 调用绘图工具时请选择 Responses。", MODEL_HINT);
 		return group("对话模型", rows, item.relay ? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。" : "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。", MODEL_HINT);
 	};

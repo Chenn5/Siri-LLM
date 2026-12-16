@@ -35,6 +35,7 @@ export const ARGUMENTS = [
 	{ name: "RelayKey", value: "", desc: ["[中转] 密钥", "自己搭的中转不需要密钥时可以留空。"] },
 	{ name: "RelayModel", value: "", desc: ["[中转] 模型名称", "按中转给的名称填写，必填。"] },
 	{ name: "RelayFormat", value: "openai", options: ["openai", "responses", "anthropic"], desc: ["[中转] 接口格式", "    ├ openai: OpenAI 格式（绝大多数中转）", "    ├ responses: OpenAI Responses", "    └ anthropic: Claude 格式", "不确定就保持 openai。"] },
+	{ name: "WebSearch", value: "off", options: ["off", "auto", "required"], desc: ["[对话] 联网搜索（Responses）", "    ├ off: 关闭", "    ├ auto: 自动，由模型决定是否搜索", "    └ required: 强制搜索，未完成搜索时提示失败", "搜索可能单独计费。"] },
 	{
 		name: "ImageProvider",
 		value: "",

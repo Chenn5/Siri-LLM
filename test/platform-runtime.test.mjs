@@ -388,3 +388,34 @@ test("同一轮 Siri 设置下，普通请求保留 JPEG 压缩，动图请求�
 	assert.equal(up.requests.length, 4);
 	assert.equal(JSON.parse(rocket.store.get("SiriLLM")).images.length, 1);
 });
+
+test("Shadowrocket 先搜索再画 GIF，保留来源、绘图记录和原始动画", async t => {
+	const source = { title: "企鹅资料", url: "https://example.org/penguin" };
+	const gif = penguinGif();
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [
+			{ type: "web_search_call", status: "completed", action: { type: "search", sources: [source] } },
+			{ type: "function_call", name: "generate_image", arguments: JSON.stringify({ animated: true, prompt: "penguin flapping its wings in a loop", caption: "挥动翅膀的小企鹅" }) },
+		] } }),
+		image: () => ({ body: { data: [{ b64_json: gif.toString("base64") }] } }),
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", ImageProvider: "openai", WebSearch: "required" });
+	const out = await run(rocket, "SiriLLM.request.js", { body: JSON.stringify(siriBody([{ type: "text", text: "联网查一下企鹅的动作，再画成 GIF" }])) });
+	const frames = parseFrames(out.response.body);
+	assert.equal(joinDeltas(frames).json.content, "挥动翅膀的小企鹅\n来源 [企鹅资料](https://example.org/penguin)");
+	const [chat, drawing] = up.requests;
+	assert.equal(chat.url, "/v1/responses");
+	assert.deepEqual(chat.body.tools.map(tool => tool.name || tool.type), ["generate_image", "web_search"]);
+	assert.equal(chat.body.tool_choice, "required");
+	assert.equal(drawing.url, "/v1/images/generations");
+	assert.equal(drawing.body.output_format, "gif");
+	assert.equal(drawing.body.tools, undefined);
+	const record = JSON.parse(rocket.store.get("SiriLLM")).history[0];
+	assert.deepEqual([record.kind, record.search, record.sources], ["image", "used", [source]]);
+	const url = frames.find(f => f.event.endsWith("images[].added")).data["session.response.choices[].items[].image_generator_call.images[].added"].image.url;
+	const served = await run(rocket, "SiriLLM.image.js", { url, method: "GET" });
+	assert.ok(Buffer.from(served.response.body).equals(gif));
+});

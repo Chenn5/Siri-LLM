@@ -73,6 +73,16 @@ const provider = await startUpstream(async (req, res) => {
 		const user = req.body.messages.filter(message => message.role === "user").at(-1)?.content ?? "";
 		return json(res, { choices: [{ message: { content: `这是模拟模型的回答。\n你问的是：${user}\n系统提示词一共 ${system.length} 个字。` } }] });
 	}
+	if (path.endsWith("/responses")) {
+		const output = [];
+		const annotations = [];
+		if (req.body.tools?.some(tool => tool.type === "web_search")) {
+			output.push({ type: "web_search_call", status: "completed", action: { type: "search" } });
+			annotations.push({ type: "url_citation", title: "Siri-LLM", url: "https://github.com/Chenn5/Siri-LLM" });
+		}
+		output.push({ type: "message", content: [{ type: "output_text", text: annotations.length ? "本地演示的网页来源" : "pong", annotations }] });
+		return json(res, { output });
+	}
 	if (path.endsWith("/images/generations")) {
 		const image = req.body.output_format === "gif" ? penguinGif() : gradientPng(320, 200);
 		return json(res, { data: [{ b64_json: image.toString("base64") }] });

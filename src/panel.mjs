@@ -34,7 +34,9 @@ const outcomeLine = (item, extras) => [item.ok ? "成功" : "失败", stamp(item
  */
 export function describeLast(last, cfg) {
 	const from = last.provider && last.provider !== cfg.provider ? `${SEPARATOR}${last.label}` : "";
-	if (last.warning) return outcomeLine(last, ["仅文字", last.warning]) + from;
+	const search = { used: "已搜索", skipped: "未见搜索记录", failed: "搜索失败", unknown: "搜索未确认" }[last.search];
+	if (last.warning) return outcomeLine(last, [search || "仅文字", last.warning]) + from;
+	if (search) return outcomeLine(last, [search, last.kind === "image" ? "绘图" : last.chars + " 字"]) + from;
 	return outcomeLine(last, last.kind === "image" ? ["绘图"] : [...(TAGS[last.feature] ? [TAGS[last.feature]] : []), `${last.chars} 字`]) + from;
 }
 
@@ -132,4 +134,6 @@ export const describeEntry = entry => ({
 	model: entry.model ?? "",
 	error: entry.error ?? "",
 	...(entry.warning && { warning: entry.warning }),
+	...(entry.search && { search: entry.search }),
+	...(entry.sources && { sources: entry.sources }),
 });

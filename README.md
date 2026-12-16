@@ -16,6 +16,20 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 
 进入 **iOS 设置 → 千问 → 反馈与申诉**，打开面板。已有的面板设置保存在同一代理工具的本地存储中。升级后可在「设置 → 关于」确认版本。只在本机填写 API 密钥，公开仓库和订阅地址中都不要放密钥。
 
+## 让 Siri 联网搜索
+
+进入「模型 → 对话模型」，选择 ChatGPT 的 Responses 接口，或使用支持 Responses 的中转和自定义服务商。将「联网搜索」设为「自动」并保存。使用 `gpt-6.3-astra` 时可以直接问「问千问，联网查一下今天上海的天气，附上来源」。
+
+| 模式 | Siri 的行为 |
+| --- | --- |
+| 关闭（默认） | 不向模型提供搜索工具 |
+| 自动 | 模型按需搜索，普通聊天和绘图可以直接完成 |
+| 强制搜索 | 每次 Siri 对话都要求先搜索。没有搜索完成记录时提示失败 |
+
+在「概览 → 最近请求」查看搜索状态，展开「网页来源」打开原文。想先试用设置，可以在「模型 → 测试连接」输入问题并发送。留空只测试连接。
+
+搜索和绘图可以同时启用。使用自定义 Responses 时无需另外填写工具 JSON。详见[联网搜索说明](docs/USAGE.md#联网搜索)。
+
 ## 使用 OpenAI 绘图
 
 进入「模型」页，按下面的例子设置。已有的自定义 OpenAI Responses 服务商可以继续用。
@@ -54,11 +68,12 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 
 ## 已知限制
 
+- 模型和中转需支持 [Responses 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。搜索可能单独计费。Siri 卡片中的链接样式由 iOS 决定，面板提供可点开的来源。
 - 支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。大图还受设备内存和代理工具存储能力影响。
 - OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
 - 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。
-- Shadowrocket 的本地模拟测试覆盖 GIF 原图和 18 MB 图片的存取。Siri 卡片能否播放动图、设备能否处理接近上限的大图，仍需在 iPhone 上确认。
+- Shadowrocket 的本地模拟测试覆盖联网搜索、先搜索再画 GIF 和 18 MB 图片的存取。Siri 卡片能否播放动图、设备能否处理接近上限的大图，仍需在 iPhone 上确认。
 
 ## 来源与许可
 

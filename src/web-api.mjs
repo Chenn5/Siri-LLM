@@ -100,6 +100,7 @@ export function buildView() {
 	values.Provider = resolveProviderName(args.Provider || DEFAULT_PROVIDER) ?? values.Provider;
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
 	values.OpenAIFormat = values.OpenAIFormat.toLowerCase() || "responses";
+	values.WebSearch = values.WebSearch.toLowerCase() || "off";
 	values.ImageFormat = values.ImageFormat.toLowerCase() || "default";
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
@@ -213,9 +214,9 @@ async function test({ values, prompt }) {
 	const cfg = resolveConfig(draftArgs(values));
 	if (!cfg.ok) return { ok: false, error: plain(cfg.error) };
 	const text = typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "";
-	const { reply, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
+	const { reply, search, sources, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
 	recordTest(result);
-	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply } : { error: result.error }) };
+	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply, ...(search && { search }), ...(sources && { sources }) } : { error: result.error }) };
 }
 
 /**

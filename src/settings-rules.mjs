@@ -1,4 +1,4 @@
-import { IMAGE_OPTIONS, IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
+import { IMAGE_OPTIONS, IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL, webSearchMode } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
 import { PROVIDERS, resolveProviderName } from "./providers.mjs";
@@ -102,6 +102,7 @@ const RULES = {
 		if (!text) return ok("");
 		return ["openai", "responses", "anthropic", "claude"].includes(text) ? ok(text === "claude" ? "anthropic" : text) : fail("中转接口请选择 OpenAI、Responses 或 Claude。");
 	},
+	WebSearch: webSearchMode,
 	ImageProvider: raw => {
 		if (!raw.trim()) return ok("");
 		const name = resolveProviderName(raw);

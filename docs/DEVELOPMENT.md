@@ -110,3 +110,11 @@ SCRIPT_BASE=https://raw.githubusercontent.com/你的用户名/仓库名/main/dis
 固定 `ImageFormat=gif` 时，绘图请求始终带 `output_format`、`frame_count` 和 `frame_duration_ms`。默认模式下，GPT Image 2.6 Flare 和 Sunburst 的 `generate_image` 工具额外声明布尔参数 `animated`。只有工具返回 `true` 时才采用 GIF 参数。两种模式共用 `quality` 和 `size`，动图请求均省略 `output_compression`。
 
 `src/bytes.mjs` 从 GIF 逻辑画布读取尺寸，按图像描述符统计帧数。`src/state.mjs` 在缓存索引中记录动图帧数，面板通过 `last-gif` 按需读取最新一张动图。`npm run dev` 的本地绘图服务和测试共用 [9 帧示例](penguin.gif)。Shadowrocket 测试逐字节比对原图与取图脚本的响应。
+
+## 联网搜索
+
+`src/web-search.mjs` 负责组合 Responses 工具、提取网页引用。`WebSearch` 在 `src/config.mjs` 中解析为 `off`、`auto` 或 `required`。搜索开启时，请求同时携带 `web_search` 和已配置的 `generate_image`，通过 `include` 请求 `web_search_call.action.sources`。自定义 JSON 中的同名工具只保留一份。
+
+`tool_choice: "required"` 要求至少调用一种工具。绘图函数也能满足这个条件，因此 `src/llm.mjs` 还检查是否存在状态为 `completed` 的 `web_search_call`。强制模式未通过检查就返回错误。自动模式遇到服务商拒绝搜索时，由 `src/main.mjs` 在剩余时间内去掉搜索重试一次。
+
+`url_citation` 按每段 `output_text` 的位置插入链接。面板将标注的来源显示为可点击的网页链接。请求记录只保存搜索状态和去重的来源标题、网址，不另外保存检索词。`test/web-search.test.mjs` 覆盖三种模式、来源和异常处理，`test/platform-runtime.test.mjs` 验证 Shadowrocket 先搜索再生成 GIF。

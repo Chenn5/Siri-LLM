@@ -4,7 +4,7 @@ import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, imageTool, publishImage } from "./image.mjs";
-import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
+import { SearchError, callModel, imageRejected, searchRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
@@ -13,6 +13,7 @@ import { loadArgs } from "./settings.mjs";
 import { IMAGE_GONE, SIRI_VISION_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, deriveSummary, describeShape, detectRequest, newSessionId, parseSiriRequest, sessionIdOf, stripImages, userText } from "./siri.mjs";
 import { recordPass, recordRequest } from "./state.mjs";
 import { noVisionText, visionSummary } from "./vision.mjs";
+import { sourceLine } from "./web-search.mjs";
 
 const SSE_HEADERS = { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" };
 /** 配置有问题、拿不到服务商网址时，continue_url 用千问官网 */
@@ -65,7 +66,7 @@ function readRequest(raw, headers) {
 }
 
 /**
- * 请求模型。模型或中转不支持工具调用时，去掉工具再试一次（这时只能聊天，不能画图）。
+ * 自动模式遇到工具被拒时最多重试一次。明确拒绝搜索的服务商仍可画图。强制模式不降级。
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} input 内部消息
  * @param {object[]|undefined} tools 可以让模型调用的工具
@@ -76,6 +77,15 @@ async function askModel(cfg, input, tools, left) {
 	try {
 		return await callModel(cfg, input, { tools, timeout: left() });
 	} catch (error) {
+		if (cfg.webSearch === "required") throw error;
+		if (cfg.webSearch === "auto" && (searchRejected(error) || toolsRejected(error))) {
+			const keepDrawing = tools && searchRejected(error);
+			const warning = keepDrawing || !tools ? "联网搜索被服务商拒绝，本次未联网。" : "服务商拒绝了工具调用，本次未联网，也未调用绘图模型。";
+			if (left() < MIN_SECONDS) throw new SearchError(warning);
+			const system = !keepDrawing && cfg.system === defaultSystemPrompt(true) ? defaultSystemPrompt(false) : cfg.system;
+			const reply = await callModel(cfg, input, { tools: keepDrawing ? tools : undefined, system, webSearch: "off", timeout: left() });
+			return { ...reply, warning, search: "failed" };
+		}
 		if (!tools || !toolsRejected(error)) throw error;
 		const hint = cfg.format === "openai" ? "请切换到 Responses 或支持工具调用的对话模型。" : "请检查对话服务商是否支持工具调用。";
 		const warning = "对话接口拒绝了绘图工具，本次未调用绘图模型。" + hint;
@@ -121,7 +131,7 @@ async function drawImage(cfg, messages, call, replyText, left) {
 async function compose(cfg, messages, started) {
 	const input = cfg.vision ? messages : stripImages(messages);
 	try {
-		const reply = await callModel(cfg, input, { system: composeSystem(cfg.composePrompt), timeout: secondsLeft(started, cfg.timeout) });
+		const reply = await callModel(cfg, input, { system: composeSystem(cfg.composePrompt), webSearch: "off", timeout: secondsLeft(started, cfg.timeout) });
 		const { body, refinements } = splitCompose(reply.text);
 		return body ? { ok: true, kind: "text", text: body, refinements } : { ...failure(cfg, "模型没有返回内容。"), refinements: BLANK_REFINEMENTS };
 	} catch (error) {
@@ -139,7 +149,7 @@ async function compose(cfg, messages, started) {
 async function see(cfg, messages, started) {
 	if (!cfg.vision) return { ok: false, kind: "text", text: noVisionText(cfg), error: "当前模型不支持识图" };
 	try {
-		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, timeout: secondsLeft(started, cfg.timeout) });
+		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, webSearch: "off", timeout: secondsLeft(started, cfg.timeout) });
 		const text = reply.text.trim();
 		return text ? { ok: true, kind: "text", text } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
@@ -163,12 +173,19 @@ async function converse(cfg, messages, started) {
 	try {
 		reply = await askModel(cfg, input, cfg.image?.ok ? [imageTool(cfg.image)] : undefined, left);
 	} catch (error) {
-		return failure(cfg, reasonOf(error), imageHint(error));
+		const result = failure(cfg, reasonOf(error), imageHint(error));
+		if (cfg.webSearch !== "off") result.search = error instanceof SearchError ? "failed" : "unknown";
+		return result;
 	}
+	const web = { ...(reply.search && { search: reply.search }), ...(reply.sources && { sources: reply.sources }) };
 	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
-	if (call) return drawImage(cfg, messages, call, reply.text, left);
+	if (call && cfg.image?.ok) {
+		const result = await drawImage(cfg, messages, call, reply.text, left);
+		if (result.ok && reply.sources && !result.text.includes(reply.sources[0].url)) result.text = lines(result.text, sourceLine(reply.sources));
+		return { ...result, ...web, warning: reply.warning };
+	}
 	const text = reply.text.trim();
-	return text ? { ok: true, kind: "text", text, warning: reply.warning } : fail(reply.warning || "模型没有返回内容。");
+	return text ? { ok: true, kind: "text", text, warning: reply.warning, ...web } : { ...fail(reply.warning || "模型没有返回内容。"), ...web };
 }
 
 /**
@@ -198,7 +215,8 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
 	if (mode === "compose") return buildComposeBody({ text: outcome.text, refinements: outcome.refinements ?? BLANK_REFINEMENTS, contentKey, continueUrl, session });
 	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
 	const summary = deriveSummary(messages);
-	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: lines(outcome.warning, outcome.text), continueUrl, summary, session });
+	const text = lines(outcome.warning, outcome.text);
+	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: text, summary, continueUrl, session }) : buildSiriBody({ text, continueUrl, summary, session });
 }
 
 /**
@@ -234,7 +252,7 @@ export async function run() {
 		const started = Date.now();
 		const outcome = cfg.ok ? await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
 		const ms = Date.now() - started;
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning });
+		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources });
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {

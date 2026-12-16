@@ -161,6 +161,10 @@ textarea[readonly]{color:var(--muted)}
 .row.log .chip{margin-top:1px}
 .l1{font-size:14px;font-weight:500}
 .l2{margin-top:1px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.citation{color:var(--link);font-weight:500;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.sources{margin-top:5px;font-size:13px;line-height:1.5;color:var(--link)}
+.sources summary{cursor:pointer;font-weight:500;padding:5px 0}
+.sources a{display:block;padding:8px 0}
 .err{margin-top:3px;font-size:12px;color:var(--bad);overflow-wrap:anywhere}
 .empty{padding:24px 16px;font-size:13.5px;text-align:center;color:var(--muted)}
 .empty .t{margin-bottom:3px;font-size:14px;font-weight:500;color:var(--text)}
