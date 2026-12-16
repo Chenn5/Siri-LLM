@@ -23,6 +23,10 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 
 如果智联 1.x 曾覆盖原版，复制完设置后可重新添加[原版订阅](https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.sgmodule)。切换时先停用当前模块，再启用另一份，重新打开「反馈与申诉」。
 
+## 让 Siri 看图
+
+在「模型」页选择支持识图的对话模型。智联 2.1 起，Siri 对话和视觉智能每次请求可发送合计 **18 MB** 的图片，按原文件字节数计算。已安装 2.0 的用户请更新小火箭里的「Siri 智联」模块及脚本，订阅地址和设置不变。
+
 ## 让 Siri 联网搜索
 
 进入「模型 → 对话模型」，选择 ChatGPT 的 Responses 接口，或使用支持 Responses 的中转和自定义服务商。将「联网搜索」设为「自动」并保存。使用 `gpt-6.3-astra` 时可以直接问「问千问，联网查一下今天上海的天气，附上来源」。
@@ -76,11 +80,12 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 ## 已知限制
 
 - 模型和中转需支持 [Responses 联网搜索](https://developers.openai.com/api/docs/guides/tools-web-search)。搜索可能单独计费。Siri 卡片中的链接样式由 iOS 决定，面板提供可点开的来源。
-- 支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。大图还受设备内存和代理工具存储能力影响。
+- 输入图片按原格式转发，支持的格式取决于模型和中转。大图可能超出[追问缓存](docs/USAGE.md#追问)，需要看原图时请重新发送。
+- 绘图输出支持 PNG、JPEG、WebP 和 GIF。每个文件最多 18,000,000 字节，动图按整个文件计算。
 - OpenAI 账号需具备所选模型的 [GIF 预览权限](https://developers.openai.com/api/reference/resources/images/methods/generate)，中转需支持 [GIF 参数](https://developers.openai.com/api/docs/guides/image-generation?model=gpt-image-2.6#generate-animated-gif-output)。
 - 绘图模型决定可用尺寸和质量。Grok 与 Google 原生绘图使用各自的参数。
 - 需要 iOS 已能把 Siri 请求交给千问。完全关闭接管的功能会继续使用千问，未识别的请求也可能放行。
-- Shadowrocket 的本地模拟测试覆盖联网搜索、先搜索再画 GIF 和 18 MB 图片的存取。Siri 卡片能否播放动图、设备能否处理接近上限的大图，仍需在 iPhone 上确认。
+- Shadowrocket 的本地模拟测试覆盖联网搜索、先搜索再画 GIF、18 MB 图片输入和绘图结果存取。真机上的大图处理能力受设备内存、代理工具和服务商限制，动图播放效果取决于 iOS。
 
 ## 来源与许可
 

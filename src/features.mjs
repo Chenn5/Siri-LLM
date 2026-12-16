@@ -1,3 +1,5 @@
+import { MAX_INPUT_IMAGE_BYTES } from "./constants.mjs";
+
 /**
  * 接管项：模块替换掉的几类请求。
  *
@@ -25,7 +27,7 @@ export const FEATURES = [
 		userAgent: /^VisualIntelligence\b/i,
 		group: /visualintelligence/i,
 		summary: "用相机对着东西拍一下，让 iPhone 告诉你这是什么。",
-		on: "打开：由你设置的模型识图并说明。这个模型必须能识图。",
+		on: `打开：由支持识图的模型回答。每次最多发送 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB 图片。`,
 		off: "关闭：原样交给千问。",
 	},
 	{
@@ -47,7 +49,7 @@ export const FEATURES = [
 		userAgent: /^Siri\b/i,
 		group: /^siri\./i,
 		summary: "对 Siri 说「问千问……」「让千问……」这类话，Siri 会把问题交给千问回答。",
-		on: "打开：由你设置的模型回答，还能画图。",
+		on: `打开：由你设置的模型回答，还能画图。每次发送的图片合计最多 ${MAX_INPUT_IMAGE_BYTES / 1e6} MB。`,
 		off: "关闭：原样交给千问，和没装模块时一样。",
 	},
 	{

@@ -40,8 +40,13 @@ function block(text, key) {
 /** Surge 模块里每个脚本的超时、要不要读请求体、要不要二进制：其它工具要和它一致 */
 const surgeHook = name => {
 	const line = lines(files.Surge).find(item => item.startsWith(`SiriZhiLian.${name} = `));
-	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1") };
+	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1"), maxSize: /max-size=(\d+)/.exec(line)?.[1] };
 };
+
+test("对话请求能装下 18 MB 图片的 Base64 和正文，面板单独限制", () => {
+	assert.equal(surgeHook("request").maxSize, "26000000");
+	assert.equal(surgeHook("web").maxSize, "262144");
+});
 
 test("四个文件：没有 emoji、制表符、回车、行尾空格，结尾只有一个换行", () => {
 	for (const [app, text] of Object.entries(files)) {
@@ -181,7 +186,7 @@ test("Stash http：mitm 主机和 Surge 一致；script 每项的键和顺序同
 		assert.equal(item.name, `SiriZhiLian.${name}`);
 		assert.equal(item.type, "request");
 		assert.equal(item["require-body"], hook.body ? "true" : undefined);
-		assert.equal(item["max-size"] !== undefined, hook.body, "读请求体的才限制大小");
+		assert.equal(item["max-size"], hook.maxSize, "读取请求体的限制与 Surge 一致");
 		assert.equal(item["binary-mode"], hook.binary ? "true" : undefined);
 		assert.equal(Number(item.timeout), hook.timeout);
 		assert.deepEqual(

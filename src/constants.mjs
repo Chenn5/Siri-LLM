@@ -6,6 +6,9 @@
 export const MODULE_ID = "SiriZhiLian";
 export const DISPLAY_NAME = "Siri 智联";
 
+/** 每次请求新带入的图片总量，按原文件字节数计算。 */
+export const MAX_INPUT_IMAGE_BYTES = 18_000_000;
+
 /** Siri 对话接口所在的主机 */
 export const SIRI_HOST = "prod-yabuli.qianwen.com";
 /** 账号信息接口所在的主机（设置页里显示的账号名从这里来） */

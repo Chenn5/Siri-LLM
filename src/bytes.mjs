@@ -15,6 +15,13 @@ const LOOKUP = (() => {
 /** 一个字符的 6 位数值；不是 base64 字符（含非 ASCII）时是 255 */
 const sextet = code => (code < 128 ? LOOKUP[code] : 255);
 
+/** 只计解码后的字节数，转发图片时无需创建一份二进制副本。 */
+export function base64ByteLength(text) {
+	let valid = 0;
+	for (let i = 0; i < text.length; i++) if (sextet(text.charCodeAt(i)) !== 255) valid++;
+	return Math.floor((valid * 3) / 4);
+}
+
 /**
  * 字节 → base64 文本。
  * @param {Uint8Array} bytes 原始字节
@@ -45,9 +52,7 @@ export function bytesToBase64(bytes) {
  * @returns {Uint8Array} 解码后的字节
  */
 export function base64ToBytes(text) {
-	let valid = 0;
-	for (let i = 0; i < text.length; i++) if (sextet(text.charCodeAt(i)) !== 255) valid++;
-	const out = new Uint8Array(Math.floor((valid * 3) / 4));
+	const out = new Uint8Array(base64ByteLength(text));
 	let written = 0;
 	let buffer = 0;
 	let bits = 0;

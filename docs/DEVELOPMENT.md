@@ -89,6 +89,12 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 - 上游忙：抓包里 Gemini 回过一次 503（`UNAVAILABLE`，「This model is currently experiencing high demand」）。`fetchWithRetry` 对 503 隔 1 秒（util 的 `wait`，Surge 手册确认脚本支持 `setTimeout`）再发一次，同样只一次、剩不到 10 秒不发，重发的超时是剩下的秒数减去等的 1 秒。只认 503：429（限流）、502 / 504（网关）、529（Claude 过载）不重发，要加再说。日志里会有「上游回 503（太忙），1 秒后重发一次」。
 - Quantumult X 的请求超时：官方 `sample.conf` 写明 `$task.fetch` 默认 10 秒超时，文档没有给调大的办法。util 的 `fetch` 把 `Timeout` 换算成毫秒放进请求对象的 `timeout` 字段，并另设定时器兜底；QX 认不认这个字段没验证过，所以 `Timeout` 在 QX 上只确定能缩短。下载图片的二进制请求（`src/deps.mjs`）不带这个字段。要验证：QX 里用一个答得超过 10 秒的模型，`Timeout` 设 60，看是不是 10 秒左右断开，断开时报「连不上模型服务」。
 
+## 图片输入
+
+`src/constants.mjs` 的 `MAX_INPUT_IMAGE_BYTES` 限定一次请求带入的图片合计最多 18,000,000 字节。`src/module.mjs` 为 Shadowrocket、Surge 和 Stash 的对话脚本设置 26,000,000 字节的请求体上限，包含 24,000,000 字节的 Base64 数据和 2,000,000 字节的文字、JSON 及转义余量。设置面板的请求体上限仍为 262,144 字节。
+
+`src/main.mjs` 只统计 `request.messages` 中的图片。`base64ByteLength` 根据有效字符数计算原文件大小，无需额外分配图片缓冲区。超限时返回本地提示并记录失败。追问的照片缓存和绘图输出仍分别由 `src/session.mjs` 和 `src/image.mjs` 控制。
+
 ## 模块标识和本机存储
 
 `src/constants.mjs` 中的 `MODULE_ID` 为 `SiriZhiLian`，用于配置文件、脚本、面板名称和本机存储。统计、设置、会话、图片及令牌分别使用 `SiriZhiLian`、`SiriZhiLianSettings`、`SiriZhiLianSessions`、`SiriZhiLianImage_*` 和 `SiriZhiLianPanelToken`。只有空白面板确认复制时，`copy-settings` 才会读取 `SiriLLMSettings`，校验后写入智联的设置。

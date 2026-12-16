@@ -5,7 +5,7 @@ homepage: 'https://github.com/Chenn5/Siri-LLM'
 icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/docs/icon.png'
 category: 'AI'
 date: '2026-12-16'
-version: '2.0.0'
+version: '2.1.0'
 arguments-version: 1
 arguments:
   Provider:
@@ -249,7 +249,7 @@ http:
       name: SiriZhiLian.request
       type: request
       require-body: true
-      max-size: 4194304
+      max-size: 26000000
       timeout: 120
       argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
     - match: '^https:\/\/oauth2-open\.qianwen\.com\/gateway\/oauth2\/me(?:\?.*)?$'

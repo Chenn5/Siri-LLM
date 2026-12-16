@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { bundleOptions } from "../bundle-options.mjs";
 import { bytesToBase64 } from "../src/bytes.mjs";
 import { ENTRY_PATH, OAUTH_HOST, PANEL_PATH, SIRI_HOST } from "../src/constants.mjs";
-import { fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream } from "./helpers.mjs";
+import { fakePng, joinDeltas, parseFrames, penguinGif, reply, siriBody, startFakeProvider, startUpstream, visionBody } from "./helpers.mjs";
 import { createLoon, createQuantumultX, createShadowrocket, createStash } from "./platform-env.mjs";
 
 /**
@@ -350,6 +350,43 @@ test("画图成功后图片放得进 Loon / Stash 的存储（超过 5 张时旧
 		if (name === "Loon") assert.equal(keys.length, 5, "Loon 上旧的真删掉了");
 		else assert.equal(keys.length, 7, "Stash 上旧的被写成空串");
 	}
+});
+
+test("Shadowrocket：Siri 对话中 18 MB 原图和提问完整到达 Responses，大图不写入追问缓存", async t => {
+	const up = await startFakeProvider({
+		chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "已收到图片" }] }] } }),
+	});
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra" });
+	const png = fakePng(4096, 2048, 18_000_000 - 33);
+	png[png.length - 1] = 77;
+	const url = "data:image/png;base64," + Buffer.from(png).toString("base64");
+	const body = JSON.stringify(siriBody([{ type: "image_url", image_url: { url } }, { type: "text", text: "看看这张图" }]));
+	assert.ok(Buffer.byteLength(body) > 24_000_000);
+	const out = await run(rocket, "SiriZhiLian.request.js", { body });
+	assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "已收到图片");
+	assert.equal(up.requests.length, 1);
+	assert.equal(up.requests[0].url, "/v1/responses");
+	const [image, text] = up.requests[0].body.input[0].content;
+	assert.equal(image.type, "input_image");
+	assert.ok(image.image_url === url, "图片内容与 MIME 类型原样保留");
+	assert.equal(text.text, "看看这张图");
+	assert.ok(rocket.store.get("SiriZhiLianSessions").length < 4000);
+});
+
+test("Shadowrocket：视觉智能单图或对话多图合计超出 1 字节时说明原因，不请求上游", async () => {
+	const rocket = createShadowrocket();
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test" });
+	const photo = size => ({ type: "image_url", image_url: { url: "data:image/jpeg;base64," + Buffer.alloc(size).toString("base64") } });
+	for (const make of [() => visionBody([photo(18_000_001)]), () => siriBody([photo(9_000_000), photo(9_000_001)])]) {
+		const out = await run(rocket, "SiriZhiLian.request.js", { body: JSON.stringify(make()) });
+		assert.match(joinDeltas(parseFrames(out.response.body)).json.content, /超过 18 MB.*分次发送/);
+		assert.match(JSON.parse(rocket.store.get("SiriZhiLian")).last.error, /超过 18 MB/);
+	}
+	assert.equal(rocket.calls.length, 0);
+	assert.equal(rocket.store.has("SiriZhiLianSessions"), false);
 });
 
 test("Shadowrocket：Astra 通过 Responses 调用 GPT Image，八块图片能由取图脚本完整读回", async t => {

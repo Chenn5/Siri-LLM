@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IMAGE_GONE, IMAGE_NOTICE, SIRI_IMAGE_MODEL_ID, SIRI_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, cleanSpeech, createSiriResponse, deriveSummary, describeShape, newSessionId, parseSiriRequest, sessionIdOf, splitText, stripImages, userText } from "../src/siri.mjs";
+import { IMAGE_GONE, IMAGE_NOTICE, SIRI_IMAGE_MODEL_ID, SIRI_MODEL_ID, buildComposeBody, buildSiriBody, buildSiriImageBody, cleanSpeech, createSiriResponse, deriveSummary, describeShape, inputImageBytes, newSessionId, parseSiriRequest, sessionIdOf, splitText, stripImages, userText } from "../src/siri.mjs";
 import { joinDeltas, parseFrames } from "./helpers.mjs";
 
 const TEXT_ORDER = [
@@ -177,6 +177,14 @@ test("parseSiriRequest：图片在前文字在后，data URL 拆成 mime 与 bas
 		],
 	};
 	assert.deepEqual(parseSiriRequest(body), [{ role: "user", parts: [{ type: "image", mime: "image/jpeg", data: "QUJD" }, { type: "text", text: "看看" }] }]);
+});
+
+test("inputImageBytes：跨消息累计文件字节数，文字、换行和 Base64 补位不占图片额度", () => {
+	const messages = [
+		{ role: "user", parts: [{ type: "text", text: "看图" }, { type: "image", data: "YQ==" }] },
+		{ role: "user", parts: [{ type: "image", data: "YWI=" }, { type: "image", data: "YWJj\r\nZA==" }] },
+	];
+	assert.equal(inputImageBytes(messages), 1 + 2 + 4);
 });
 
 test("parseSiriRequest：字符串 content、assistant 角色、空内容、远程图片链接", () => {

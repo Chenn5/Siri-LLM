@@ -1,4 +1,4 @@
-import { randomHex } from "./bytes.mjs";
+import { base64ByteLength, randomHex } from "./bytes.mjs";
 
 /**
  * Siri（千问协议）的请求解析与响应事件生成。格式依据 2026-11-05 的真实抓包样本（对话、看图、画图）。
@@ -84,8 +84,17 @@ export function cleanSpeech(text) {
  * @returns {{type:"image",mime:string,data:string}|null} 不是 base64 data URL 时返回 null
  */
 function parseDataUrl(url) {
-	const match = /^data:([^;,]+);base64,([\s\S]*)$/.exec(url);
-	return match ? { type: "image", mime: match[1], data: match[2] } : null;
+	const match = /^data:([^;,]+);base64,/.exec(url);
+	return match ? { type: "image", mime: match[1], data: url.slice(match[0].length) } : null;
+}
+
+/** 统计本次 Siri 请求中所有图片的原始字节数，不含文字和本机恢复的前文。 */
+export function inputImageBytes(messages) {
+	let total = 0;
+	for (const message of messages) {
+		for (const part of message.parts) if (part.type === "image") total += base64ByteLength(part.data);
+	}
+	return total;
 }
 
 /**
