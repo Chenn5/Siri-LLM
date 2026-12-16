@@ -105,7 +105,7 @@ test("网页端程序：调用的接口都存在，而且后端的每个接口�
 	assert.ok(used.length > 8);
 	for (const name of used) assert.ok(ACTION_NAMES.includes(name), `网页端调用了不存在的接口：${name}`);
 	for (const name of ACTION_NAMES) assert.ok(used.includes(name), `后端的接口没人用：${name}`);
-	assert.ok(source.includes('"X-Siri-Token"'));
+	assert.ok(source.includes('"X-SiriZhiLian-Token"'));
 	assert.ok(source.includes('credentials: "omit"'));
 	assert.ok(source.includes('cache: "no-store"'));
 });

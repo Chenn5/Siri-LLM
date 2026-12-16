@@ -12,8 +12,8 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 | --- | --- |
 | `prod-yabuli.qianwen.com/v1/sessions/responses`，以及追问用的 `prod-yabuli.qianwen.com/v1/sessions/<会话号>/responses`（Siri 对话、写作工具、视觉智能） | 改调你配置的模型，再按千问的格式把完整结果交给 Siri；模型决定画图时，再去调画图接口 |
 | `oauth2-open.qianwen.com/gateway/oauth2/me`（账号信息） | 把原来显示的手机号换成当前的模型名和余额 |
-| `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-llm/…`（图片） | Siri 来取我们生成的图片时，直接返回存在 Surge 本地的那张，不访问外网 |
-| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `oauth2-open.qianwen.com/siri-llm/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
+| `yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/…/siri-zhilian/…`（图片） | Siri 来取我们生成的图片时，直接返回存在 Surge 本地的那张，不访问外网 |
+| `oauth2-open.qianwen.com/gateway/oauth/banned`（设置里的「反馈与申诉」）和 `oauth2-open.qianwen.com/siri-zhilian/…`（设置面板） | 直接跳到设置面板，并在本地提供设置面板的页面和接口 |
 
 - 对话请求不会再发给千问。
 - 第一个地址上其实有三种请求：Siri 的对话、写作工具里的「撰写」、相机的视觉智能。模块靠请求的 User-Agent 分开处理，每一种都能单独开关，见[接管开关](#接管开关)、[创作](#创作写作工具)、[视觉智能](#视觉智能)。
@@ -24,17 +24,19 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 
 ## 安装
 
-使用 Shadowrocket 时，按[首页说明](../README.md)添加模块并打开面板。替换同类模块时，先停用旧版。
+使用 Shadowrocket 时，按[首页说明](../README.md#小火箭安装)添加 `SiriZhiLian.sgmodule`。从智联 1.x 升级也要重新添加。原版「Siri 大模型」可以保留。两版处理相同的 Siri 请求、账号信息和「反馈与申诉」入口，每次只启用一个。切换后关闭原面板，从「iOS 设置 → 千问 → 反馈与申诉」重新进入。
+
+使用原版或智联 1.x 的面板配置时，请在新版面板首次保存前打开「设置 → 维护 → 复制旧版设置」。确认后，智联从当前代理工具的本机存储复制服务商、密钥和其他面板设置。旧版数据保持不变。复制后到「模型」页核对对话、绘图和联网搜索。原模块参数、请求记录、会话、缓存图片、面板令牌和外观不随设置复制。
 
 使用 Surge 时，确认已开启 MITM 并信任证书，Siri 的流量走 Surge。
 
-在 Surge 里安装模块（链接见[首页](../README.md#安装)），脚本会自动下载。脚本默认一天更新一次，想马上用新版，在 Surge 里手动更新模块。
+在 Surge 里安装模块（链接见[首页](../README.md#其他客户端)），脚本会自动下载。脚本默认一天更新一次，想马上用新版，在 Surge 里手动更新模块。
 
 自己构建、或把脚本放进本地的配置目录，见[开发说明](DEVELOPMENT.md#自己托管脚本)。
 
 ## Loon、Quantumult X、Stash
 
-这三个工具各有一份配置文件，链接见[首页](../README.md#安装)。脚本和功能与 Surge 相同，下文以 Surge 为例，「模块参数」「Surge 面板」「Surge 日志」换成对应工具的说法。不同的地方：
+这三个工具各有一份配置文件，链接见[首页](../README.md#其他客户端)。脚本和功能与 Surge 相同，下文以 Surge 为例，「模块参数」「Surge 面板」「Surge 日志」换成对应工具的说法。不同的地方：
 
 | 工具 | 参数 | 状态 |
 | --- | --- | --- |
@@ -123,7 +125,7 @@ Shadowrocket、Surge、Loon、Quantumult X、Stash 通用：把 Siri 的通用�
 - **模板**（点一下就填好名字、格式和地址，模型和密钥还要自己填）：OpenRouter、硅基流动、通义千问（百炼）、Kimi、智谱 GLM、火山方舟（豆包）、MiniMax（Claude 格式）、Mistral、Groq、Together AI、Fireworks AI、Cerebras、NVIDIA NIM、Hugging Face、魔搭，以及本机的 Ollama、LM Studio（地址要自己换成电脑的局域网地址），外加四种空白格式。地址取自各家官方文档，并对照了 models.dev 上公开的数据。
 - **高级选项**（点开「高级选项」，默认折叠）：
   - **识图能力**：自动（按能识图处理）、能识图、不能识图。选「不能识图」时，图片不会发给模型，视觉智能会直接说明。
-  - **User-Agent**：有的中转只认某种客户端的 User-Agent，在这里换掉默认的（`SiriLLM/1.0 (Surge)`）。
+  - **User-Agent**：有的中转只认某种客户端的 User-Agent，在这里换掉默认的（`SiriZhiLian/1.0 (Surge)`）。
   - **额外请求头**：一行一个「名称: 值」，值只能是英文。比如 OpenRouter 可以加 `HTTP-Referer`、`X-Title`。写在这里的认证头优先于程序自己带的。
   - **额外请求体参数**：一个 JSON 对象，合并进每次请求。Responses 的搜索和绘图工具由面板统一管理，其余同名参数以这里为准。推理模型想关掉思考、调推理强度，一般就是在这里加一个参数（如 `{"enable_thinking": false}`），具体写法看服务商的文档，程序不替你猜。
   - **长度字段**（OpenAI 兼容和 Azure）：设了「回答长度上限」时，用 `max_tokens` 还是 `max_completion_tokens`（GPT-5、o 系列要后者）。
@@ -310,7 +312,7 @@ iOS 的写作工具里的「撰写」也用千问。它和 Siri 发到同一个�
 **和模块参数的关系**
 
 - 面板里保存过的项优先于模块参数；没保存过的项仍然用模块参数。所有脚本（对话、账号名、Surge 面板、图片）读的都是合并后的结果。
-- 保存的设置存在代理工具的本地存储里（键名 `SiriLLMSettings`）。「恢复为模块参数」会把它们全部清掉。
+- 智联在代理工具的本机存储中使用 `SiriZhiLianSettings`。「恢复为模块参数」会保留自定义服务商，清除其余面板设置。只有面板设置为空时才会显示「复制旧版设置」。
 - 保存一个空值也算数：比如在面板里选「不画图」，会盖住模块参数里填的 `ImageProvider`。
 
 **安全**

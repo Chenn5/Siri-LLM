@@ -8,13 +8,20 @@
 
 ## 小火箭安装
 
-已订阅 Chenn5 版本的用户直接更新原模块即可。首次安装时，请先停用原版「Siri 大模型」，再在 Shadowrocket 中添加下面的订阅地址。确认 HTTPS 解密已开启且证书已受信任。
+从 2.0 开始，「Siri 智联」和原版「Siri 大模型」可以同时安装，各自保存模型、密钥、会话和图片。两者都会接管 Siri 请求和「反馈与申诉」入口，**每次只启用一个**。
+
+1. 在 Shadowrocket 的「配置 → 模块」里停用原版或智联 1.x。先保留旧模块，方便复制设置。
+2. 点「+」添加下方地址并启用「Siri 智联」。从 1.x 升级也要添加新地址，旧订阅无法更新到 2.0。确认 HTTPS 解密已开启且证书已受信任。
 
 ```text
-https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
+https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule
 ```
 
-进入 **iOS 设置 → 千问 → 反馈与申诉**，打开面板。已有的面板设置保存在同一代理工具的本地存储中。升级后可在「设置 → 关于」确认版本。只在本机填写 API 密钥，公开仓库和订阅地址中都不要放密钥。
+3. 进入 **iOS 设置 → 千问 → 反馈与申诉**，在面板的「设置 → 关于」确认版本。首次使用可直接在「模型」页配置服务商。
+
+**沿用旧配置**时，请在新版面板首次保存前点「设置 → 维护 → 复制旧版设置」。确认后会在本机复制旧面板保存的设置，包括 API 密钥。原数据保留，两边之后的修改互不影响。只填在旧模块参数里的值需手动填写。请勿把密钥放入仓库或订阅地址。
+
+如果智联 1.x 曾覆盖原版，复制完设置后可重新添加[原版订阅](https://raw.githubusercontent.com/githubdulong/Script/master/BabyBackup/siri-llm/Siri.LLM.sgmodule)。切换时先停用当前模块，再启用另一份，重新打开「反馈与申诉」。
 
 ## 让 Siri 联网搜索
 
@@ -62,7 +69,7 @@ https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule
 
 ## 其他客户端
 
-[Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/Siri.LLM.stoverride)
+[Surge 模块](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.sgmodule) · [Loon 插件](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.lpx) · [Quantumult X 重写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.quanx.conf) · [Stash 覆写](https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/SiriZhiLian.stoverride)
 
 [使用说明](docs/USAGE.md) · [开发与构建](docs/DEVELOPMENT.md)
 

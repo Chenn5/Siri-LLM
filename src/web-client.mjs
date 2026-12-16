@@ -112,7 +112,7 @@ export function client(boot) {
 				method: "POST",
 				credentials: "omit",
 				cache: "no-store",
-				headers: { "Content-Type": "application/json", "X-Siri-Token": boot.token },
+				headers: { "Content-Type": "application/json", "X-SiriZhiLian-Token": boot.token },
 				body: JSON.stringify(body || {}),
 			});
 			const data = await response.json().catch(() => ({ ok: false, error: "返回的内容看不懂。" }));
@@ -804,7 +804,10 @@ export function client(boot) {
 		const customs = idsOf(saved).length;
 		return card(
 			{ title: "维护" },
-			list([actionRow(button({ text: "清除统计", onclick: clearStats }), button({ text: "恢复为" + source.name, danger: true, onclick: resetAll }))]),
+			list([
+				view.saved.length === 0 ? actionRow(button({ text: "复制旧版设置", onclick: copySettings })) : null,
+				actionRow(button({ text: "清除统计", onclick: clearStats }), button({ text: "恢复为" + source.name, danger: true, onclick: resetAll })),
+			]),
 			foot([count ? "面板里保存了 " + count + " 项设置，它们优先于" + source.name + "。" : "还没有在面板里保存过设置，现在用的都是" + source.name + "。", customs ? "另有 " + customs + " 个自定义服务商，恢复时会保留。" : ""].filter(Boolean).join("\n")),
 		);
 	};
@@ -1049,6 +1052,18 @@ export function client(boot) {
 		ui.drawResult = cached ? await api("last-gif") : await api("draw", { values: draft, prompt: ui.drawText });
 		ui.drawBusy = false;
 		renderOne("image");
+	}
+
+	async function copySettings() {
+		if (Object.keys(draft).length) return toast("有未保存的修改。请先放弃草稿，或保存并使用当前设置。", "bad");
+		if (!(await ask("复制旧版设置", "将本机「Siri 大模型」和智联 1.x 共用的面板设置复制到智联，包括已保存的 API 密钥。原设置不变，之后各自保存。", { confirm: "复制" }))) return;
+		const result = await api("copy-settings");
+		if (!result.ok) return toast(result.error, "bad");
+		view = result;
+		ui.promptMode = {};
+		renderAll();
+		syncBar();
+		toast("已复制，请在「模型」页核对服务商");
 	}
 
 	async function clearStats() {

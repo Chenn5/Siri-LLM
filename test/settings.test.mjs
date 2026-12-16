@@ -7,7 +7,7 @@ import { runPanel } from "../src/panel.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "../src/settings.mjs";
 import { argString, joinDeltas, parseFrames, reply, siriBody, startUpstream } from "./helpers.mjs";
 
-const KEY = "SiriLLMSettings";
+const KEY = "SiriZhiLianSettings";
 const saveRaw = value => surge.store.set(KEY, typeof value === "string" ? value : JSON.stringify(value));
 
 test("readSettings：没存过是空对象；存过的原样读出；不是对象、数组、乱码都当没有；非文字的值被丢掉", () => {

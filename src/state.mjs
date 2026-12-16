@@ -1,10 +1,11 @@
+import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { APP } from "./platform.mjs";
 
 /** 持久化键名：请求脚本写入，面板脚本读取（Surge 里不同脚本共享数据必须用同一个显式键名） */
-const KEY = "SiriLLM";
-/** 图片存在 SiriLLMImage_<id>，值是 { mime, b64 }；大图拆成几块，后面的块存在 SiriLLMImage_<id>_<序号>，值是 { b64 } */
-const IMAGE_PREFIX = "SiriLLMImage_";
+const KEY = MODULE_ID;
+/** 图片存在 SiriZhiLianImage_<id>，值是 { mime, b64 }；大图拆成几块，后面的块存在 SiriZhiLianImage_<id>_<序号>，值是 { b64 } */
+const IMAGE_PREFIX = MODULE_ID + "Image_";
 /** 每块 b64 的字符数（4 的倍数）。Surge 单个存储值最大 4MB，留足余量 */
 export const CHUNK_CHARS = 3_000_000;
 /** 一张图最多拆几块 */

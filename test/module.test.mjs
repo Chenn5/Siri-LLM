@@ -50,7 +50,7 @@ test("#!arguments-desc：每个参数都有说明，说明不含真正的换行"
 
 test("对话 / 账号信息 / 设置面板 / Surge 面板脚本的 argument 包含全部参数，并且能被脚本里的解析器原样读回（含特殊字符）", () => {
 	const values = Object.fromEntries(names.map((name, i) => [name, `值${i} & = % + , ' {x} · 结尾`]));
-	for (const script of ["SiriLLM.request", "SiriLLM.account", "SiriLLM.web", "SiriLLM.panel"]) {
+	for (const script of ["SiriZhiLian.request", "SiriZhiLian.account", "SiriZhiLian.web", "SiriZhiLian.panel"]) {
 		const template = argumentOf(script);
 		for (const name of names) assert.ok(template.includes(`${name}="{{{${name}}}}"`), `${script} 缺少 ${name}`);
 		// 模拟 Surge：把 {{{名称}}} 换成用户填的值
@@ -60,7 +60,7 @@ test("对话 / 账号信息 / 设置面板 / Surge 面板脚本的 argument 包�
 });
 
 test("图片脚本只拿到日志等级，不拿密钥", () => {
-	assert.equal(argumentOf("SiriLLM.image"), 'LogLevel="{{{LogLevel}}}"');
+	assert.equal(argumentOf("SiriZhiLian.image"), 'LogLevel="{{{LogLevel}}}"');
 });
 
 test("模块默认参数能被配置解析器正常处理：只缺密钥", () => {
@@ -98,6 +98,7 @@ test("四条拦截规则各自只命中该命中的地址，且都不含逗号�
 	assert.ok(image.test(`${local}.jpg?Expires=1`));
 	assert.ok(image.test(`${local}.webp`));
 	assert.ok(image.test(`${local}.gif`));
+	assert.ok(!image.test(`https://${IMAGE_HOST}/yabuli/image-generation/prod/final/siri-llm/0123456789abcdef.png`), "不接管原版缓存图片");
 	assert.ok(!image.test(`${local}.svg`));
 	assert.ok(!image.test(`https://${IMAGE_HOST}/yabuli/image-generation/prod/final/20261105/a6a1d2df97c07a8fcd0b22f6dcdb9420.png`), "千问真实生成的图片不拦截");
 
@@ -106,40 +107,41 @@ test("四条拦截规则各自只命中该命中的地址，且都不含逗号�
 	assert.ok(web.test(`https://${OAUTH_HOST}${ENTRY_PATH}?lang=zh`));
 	assert.ok(web.test(`https://${OAUTH_HOST}${PANEL_PATH}?t=abc`), "面板页");
 	assert.ok(web.test(`https://${OAUTH_HOST}${PANEL_PATH}api/state`), "面板接口");
+	assert.ok(!web.test(`https://${OAUTH_HOST}/siri-llm/api/state`), "不接管原版面板");
 	assert.ok(!web.test(`https://${OAUTH_HOST}${ENTRY_PATH}/x`));
 	assert.ok(!web.test(`https://${OAUTH_HOST}/gateway/oauth2/me`), "账号接口归账号脚本管");
 	assert.ok(!web.test(`https://${SIRI_HOST}${PANEL_PATH}`), "只拦账号接口所在的那个主机");
 
 	for (const pattern of Object.values(PATTERNS)) assert.ok(!pattern.includes(","));
 	for (const [name, pattern] of [["request", PATTERNS.request], ["account", PATTERNS.account], ["image", PATTERNS.image], ["web", PATTERNS.web]]) {
-		assert.ok(find(`SiriLLM.${name} = `).includes(`pattern=${pattern},`), `${name} 的 pattern 要和常量一致`);
+		assert.ok(find(`SiriZhiLian.${name} = `).includes(`pattern=${pattern},`), `${name} 的 pattern 要和常量一致`);
 	}
 });
 
 test("五个脚本、面板、MITM 三段配置互相对得上", () => {
 	assert.ok(lines.includes("[Script]") && lines.includes("[Panel]") && lines.includes("[MITM]"));
-	assert.ok(find("SiriLLM = script-name=SiriLLM.panel,"), "面板引用的脚本名必须存在");
-	assert.ok(find("SiriLLM.panel = type=generic,"));
-	for (const name of ["request", "account", "image", "web"]) assert.ok(find(`SiriLLM.${name} = type=http-request,`), name);
+	assert.ok(find("SiriZhiLian = script-name=SiriZhiLian.panel,"), "面板引用的脚本名必须存在");
+	assert.ok(find("SiriZhiLian.panel = type=generic,"));
+	for (const name of ["request", "account", "image", "web"]) assert.ok(find(`SiriZhiLian.${name} = type=http-request,`), name);
 	assert.equal(find("hostname = "), `hostname = %APPEND% ${SIRI_HOST}, ${OAUTH_HOST}, ${IMAGE_HOST}`);
 });
 
 test("请求脚本的超时比「最多等」的上限大，保证先由脚本自己报错而不是被 Surge 掐断；图片脚本用二进制模式", () => {
 	const limit = resolveConfig({ GrokKey: "k", Timeout: "9999" }).timeout;
-	assert.ok(timeoutOf("SiriLLM.request") > limit, `${timeoutOf("SiriLLM.request")} 应大于 ${limit}`);
-	assert.ok(timeoutOf("SiriLLM.panel") >= 25, "面板要留够测试连通的时间");
-	assert.ok(timeoutOf("SiriLLM.account") >= 10, "账号信息要留够查余额的时间");
-	assert.ok(timeoutOf("SiriLLM.web") > 55, "设置面板里画图测试最多等 55 秒，脚本的超时要比它长");
-	assert.ok(find("SiriLLM.web = ").includes("requires-body=1"), "面板接口要读请求体");
-	assert.ok(find("SiriLLM.request = ").includes("requires-body=1"));
-	assert.ok(find("SiriLLM.image = ").includes("binary-body-mode=1"));
-	assert.ok(!find("SiriLLM.image = ").includes("requires-body"));
+	assert.ok(timeoutOf("SiriZhiLian.request") > limit, `${timeoutOf("SiriZhiLian.request")} 应大于 ${limit}`);
+	assert.ok(timeoutOf("SiriZhiLian.panel") >= 25, "面板要留够测试连通的时间");
+	assert.ok(timeoutOf("SiriZhiLian.account") >= 10, "账号信息要留够查余额的时间");
+	assert.ok(timeoutOf("SiriZhiLian.web") > 55, "设置面板里画图测试最多等 55 秒，脚本的超时要比它长");
+	assert.ok(find("SiriZhiLian.web = ").includes("requires-body=1"), "面板接口要读请求体");
+	assert.ok(find("SiriZhiLian.request = ").includes("requires-body=1"));
+	assert.ok(find("SiriZhiLian.image = ").includes("binary-body-mode=1"));
+	assert.ok(!find("SiriZhiLian.image = ").includes("requires-body"));
 });
 
 test("script-path：默认相对路径；给了网址前缀就拼成完整网址（不会出现双斜杠）", () => {
-	for (const name of ["request", "account", "image", "web", "panel"]) assert.ok(find(`SiriLLM.${name} = `).includes(`script-path=SiriLLM.${name}.js,`), name);
+	for (const name of ["request", "account", "image", "web", "panel"]) assert.ok(find(`SiriZhiLian.${name} = `).includes(`script-path=SiriZhiLian.${name}.js,`), name);
 	const online = renderModule({ version: "1", date: "d", scriptBase: "https://raw.example.com/me/repo/main/dist/" }).split("\n");
 	for (const name of ["request", "account", "image", "web", "panel"]) {
-		assert.ok(online.find(l => l.startsWith(`SiriLLM.${name} = `)).includes(`script-path=https://raw.example.com/me/repo/main/dist/SiriLLM.${name}.js,`), name);
+		assert.ok(online.find(l => l.startsWith(`SiriZhiLian.${name} = `)).includes(`script-path=https://raw.example.com/me/repo/main/dist/SiriZhiLian.${name}.js,`), name);
 	}
 });

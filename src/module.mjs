@@ -1,5 +1,5 @@
 import { ARGUMENTS, ON_OFF } from "./arguments.mjs";
-import { DISPLAY_NAME, ENTRY_PATH, IMAGE_HOST, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
+import { DISPLAY_NAME, ENTRY_PATH, IMAGE_HOST, MODULE_ID, OAUTH_HOST, PATTERNS, SIRI_HOST } from "./constants.mjs";
 
 const AUTHOR = "baby, Chenn5";
 const HOMEPAGE = "https://github.com/Chenn5/Siri-LLM";
@@ -10,7 +10,7 @@ const PANEL_TIMEOUT = 30;
 
 /** 四个拦截点。body 是要读的请求体上限（字节），binary 是返回字节，timeout 单位秒，logOnly 是只要日志等级一个参数，wait 是 Quantumult X 要等请求体到齐，tag 是 Loon 里显示的名字 */
 const HOOKS = [
-	{ name: "request", pattern: PATTERNS.request, body: 4194304, timeout: 120, wait: true, tag: "Siri 对话" },
+	{ name: "request", pattern: PATTERNS.request, body: 4194304, timeout: 120, wait: true, tag: "对话" },
 	{ name: "account", pattern: PATTERNS.account, timeout: 30, tag: "账号名" },
 	{ name: "image", pattern: PATTERNS.image, binary: true, timeout: 30, logOnly: true, tag: "本地图片" },
 	{ name: "web", pattern: PATTERNS.web, body: 262144, timeout: 70, wait: true, tag: "设置面板" },
@@ -21,7 +21,7 @@ const MODELS = "支持 Grok / Claude / ChatGPT / Gemini / DeepSeek 和 OpenAI �
 
 /** 脚本的地址：给了前缀就是网址，没给就是文件名（和模块放在同一个目录里用） */
 const scriptUrl = scriptBase => name => {
-	const file = `SiriLLM.${name}.js`;
+	const file = `${MODULE_ID}.${name}.js`;
 	return scriptBase ? `${scriptBase.replace(/\/+$/, "")}/${file}` : file;
 };
 
@@ -42,7 +42,7 @@ export function renderModule({ version, date, scriptBase = "" }) {
 	const descriptions = ARGUMENTS.map(({ name, desc }) => `${name}: ${desc.join("\\n")}`).join("\\n\\n");
 	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout, logOnly }) => {
 		const options = ["type=http-request", `pattern=${pattern}`, ...(body ? ["requires-body=1", `max-size=${body}`] : []), ...(binary ? ["binary-body-mode=1"] : []), `timeout=${timeout}`, "engine=webview", `script-path=${at(name)}`];
-		return `SiriLLM.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
+		return `${MODULE_ID}.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
 	});
 	return [
 		`#!name = ${DISPLAY_NAME}`,
@@ -57,10 +57,10 @@ export function renderModule({ version, date, scriptBase = "" }) {
 		"",
 		"[Script]",
 		...scripts,
-		`SiriLLM.panel = type=generic, timeout=${PANEL_TIMEOUT}, engine=webview, script-path=${at("panel")}, argument=${argument}`,
+		`${MODULE_ID}.panel = type=generic, timeout=${PANEL_TIMEOUT}, engine=webview, script-path=${at("panel")}, argument=${argument}`,
 		"",
 		"[Panel]",
-		`SiriLLM = script-name=SiriLLM.panel, title="${DISPLAY_NAME}", content="点面板上的刷新按钮，测试模型是否连通", style=info, update-interval=1`,
+		`${MODULE_ID} = script-name=${MODULE_ID}.panel, title="${DISPLAY_NAME}", content="点面板上的刷新按钮，测试模型是否连通", style=info, update-interval=1`,
 		"",
 		"[MITM]",
 		`hostname = %APPEND% ${HOSTS.join(", ")}`,
@@ -91,7 +91,7 @@ export function renderLoon({ date, scriptBase = "" }) {
 	const icon = iconUrl(scriptBase);
 	const names = ARGUMENTS.map(({ name }) => name);
 	const scripts = HOOKS.map(({ name, pattern, body, binary, timeout, logOnly, tag }) => {
-		const options = [`script-path=${at(name)}`, ...(body ? ["requires-body=true"] : []), ...(binary ? ["binary-body-mode=true"] : []), `timeout=${timeout}`, `tag=${tag}`, `argument={${logOnly ? "LogLevel" : names.join(",")}}`];
+		const options = [`script-path=${at(name)}`, ...(body ? ["requires-body=true"] : []), ...(binary ? ["binary-body-mode=true"] : []), `timeout=${timeout}`, `tag=${DISPLAY_NAME} · ${tag}`, `argument={${logOnly ? "LogLevel" : names.join(",")}}`];
 		return `http-request ${pattern} ${options.join(", ")}`;
 	});
 	return [
@@ -168,14 +168,14 @@ export function renderStash({ version, date, scriptBase = "" }) {
 	const names = ARGUMENTS.map(({ name }) => name);
 	const scripts = HOOKS.flatMap(({ name, pattern, body, binary, timeout, logOnly }) => [
 		`    - match: ${yamlText(pattern)}`,
-		`      name: SiriLLM.${name}`,
+		`      name: ${MODULE_ID}.${name}`,
 		"      type: request",
 		...(body ? ["      require-body: true", `      max-size: ${body}`] : []),
 		...(binary ? ["      binary-mode: true"] : []),
 		`      timeout: ${timeout}`,
 		`      argument: ${stashJson(logOnly ? ["LogLevel"] : names)}`,
 	]);
-	const providers = [...HOOKS.map(({ name }) => name), "panel"].flatMap(name => [`  SiriLLM.${name}:`, `    url: ${at(name)}`, "    interval: 86400"]);
+	const providers = [...HOOKS.map(({ name }) => name), "panel"].flatMap(name => [`  ${MODULE_ID}.${name}:`, `    url: ${at(name)}`, "    interval: 86400"]);
 	return [
 		`name: ${yamlText(DISPLAY_NAME)}`,
 		`desc: ${yamlText(`${WHAT}${MODELS}密钥和模型名可以在覆写参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。状态看首页的磁贴。`)}`,
@@ -196,7 +196,7 @@ export function renderStash({ version, date, scriptBase = "" }) {
 		...scripts,
 		"",
 		"tiles:",
-		"  - name: SiriLLM.panel",
+		`  - name: ${MODULE_ID}.panel`,
 		"    interval: 600",
 		`    title: ${yamlText(DISPLAY_NAME)}`,
 		"    content: '点一下打开设置面板'",

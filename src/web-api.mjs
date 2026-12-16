@@ -6,6 +6,7 @@ import { DEFAULT_COMPOSE_PROMPT } from "./compose.mjs";
 import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfig } from "./config.mjs";
 import { USER_AGENT } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseIds, parseProviderId } from "./custom.mjs";
+import { Storage } from "./deps.mjs";
 import { describeFeatures } from "./features.mjs";
 import { MAX_IMAGE_BYTES, generateImage, inspectImage } from "./image.mjs";
 import { failureText } from "./llm.mjs";
@@ -29,7 +30,7 @@ const WAIT = { test: 50, models: 15, draw: 55, balance: 8 };
 const DRAW_PROMPT = "a baby penguin on an ice floe, flat illustration";
 const GIF_PROMPT = "A baby penguin on an ice floe waves one flipper and returns to its starting pose. Flat illustration, fixed camera, seamless loop.";
 /** 版本号：打包时由 esbuild 换成 package.json 里的值（见 bundle-options.mjs）；直接运行源码（测试、本地预览）时没有，面板里显示「开发版」 */
-const VERSION = typeof __SIRI_LLM_VERSION__ === "undefined" ? "" : __SIRI_LLM_VERSION__;
+const VERSION = typeof __SIRI_ZHILIAN_VERSION__ === "undefined" ? "" : __SIRI_ZHILIAN_VERSION__;
 
 /** 请求有问题（令牌不对、内容不合规矩）。message 直接给用户看，status 是 HTTP 状态码 */
 export class ApiError extends Error {
@@ -282,6 +283,14 @@ async function balance() {
 const ACTIONS = {
 	state: () => buildView(),
 	save,
+	// 仅在空白面板主动选择复制时读取旧版设置。所有后续读写都使用智联自己的存储。
+	"copy-settings": () => {
+		if (Object.keys(readSettings()).length) throw new ApiError("智联已经有面板设置，不能覆盖。");
+		const old = Storage.getItem("SiriLLMSettings", {});
+		const set = Object.fromEntries(Object.entries(old ?? {}).filter(([name]) => isSettingName(name)));
+		if (!Object.keys(set).length) throw new ApiError("本机没有可复制的旧版面板设置。请在「模型」页配置服务商。");
+		return save({ set });
+	},
 	test,
 	models,
 	draw,

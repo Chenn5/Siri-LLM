@@ -1,9 +1,10 @@
+import { MODULE_ID } from "./constants.mjs";
 import { Storage } from "./deps.mjs";
 import { log } from "./log.mjs";
 import { IMAGE_GONE } from "./siri.mjs";
 
 /** 追问的请求里只有新的一句话，前文要自己记：回答之后把对话存下来，追问时按会话号取回 */
-const KEY = "SiriLLMSessions";
+const KEY = MODULE_ID + "Sessions";
 /** 一段对话隔多久没有后续就忘掉（千问自己的会话十分钟过期，这里放宽一些） */
 export const KEEP_MS = 60 * 60 * 1000;
 /** 最多记几段对话；每段最多几条消息、几个字（存储是整块读写，不能让它一直长） */

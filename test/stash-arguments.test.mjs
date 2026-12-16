@@ -91,7 +91,7 @@ const references = template => [...template.matchAll(/\$\{args\.([A-Za-z][A-Za-z
 
 /** 每个脚本和磁贴的 argument：全是声明过的参数，用 |json，拼出来的是一个 JSON 对象；只要日志等级的图片脚本只带这一项 */
 const carriers = [
-	...doc.http.script.map(item => ({ label: item.name, item, names: item.name === "SiriLLM.image" ? ["LogLevel"] : names })),
+	...doc.http.script.map(item => ({ label: item.name, item, names: item.name === "SiriZhiLian.image" ? ["LogLevel"] : names })),
 	...doc.tiles.map(item => ({ label: `磁贴 ${item.name}`, item, names })),
 ];
 

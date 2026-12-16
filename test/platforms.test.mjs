@@ -39,7 +39,7 @@ function block(text, key) {
 
 /** Surge 模块里每个脚本的超时、要不要读请求体、要不要二进制：其它工具要和它一致 */
 const surgeHook = name => {
-	const line = lines(files.Surge).find(item => item.startsWith(`SiriLLM.${name} = `));
+	const line = lines(files.Surge).find(item => item.startsWith(`SiriZhiLian.${name} = `));
 	return { timeout: Number(/timeout=(\d+)/.exec(line)[1]), body: line.includes("requires-body=1"), binary: line.includes("binary-body-mode=1") };
 };
 
@@ -108,7 +108,7 @@ test("Loon [Script]：旧语法 http-request <正则> script-path=…，参数�
 		const hook = surgeHook(name);
 		assert.equal(match[1], PATTERNS[name]);
 		assert.doesNotThrow(() => new RegExp(match[1]));
-		assert.equal(match[2], `${BASE}/SiriLLM.${name}.js`);
+		assert.equal(match[2], `${BASE}/SiriZhiLian.${name}.js`);
 		assert.equal(Boolean(match[3]), hook.body, `${name} 读请求体`);
 		assert.equal(Boolean(match[4]), hook.binary, `${name} 二进制`);
 		assert.equal(Number(match[5]), hook.timeout, `${name} 超时`);
@@ -130,7 +130,7 @@ test("Quantumult X：远程重写文件，只有规则和 hostname 行，没有�
 		const name = HOOKS[index];
 		assert.equal(match[1], PATTERNS[name]);
 		assert.equal(match[2], surgeHook(name).body ? "script-analyze-echo-response" : "script-echo-response", `${name}`);
-		assert.equal(match[3], `${BASE}/SiriLLM.${name}.js`);
+		assert.equal(match[3], `${BASE}/SiriZhiLian.${name}.js`);
 	}
 	assert.deepEqual(all.filter(line => line.startsWith("hostname = ")), [`hostname = ${HOSTS.join(", ")}`]);
 });
@@ -178,7 +178,7 @@ test("Stash http：mitm 主机和 Surge 一致；script 每项的键和顺序同
 		const name = HOOKS[index];
 		const hook = surgeHook(name);
 		assert.equal(item.match, `'${PATTERNS[name]}'`, "match 原样放进单引号（单引号里反斜杠不转义）");
-		assert.equal(item.name, `SiriLLM.${name}`);
+		assert.equal(item.name, `SiriZhiLian.${name}`);
 		assert.equal(item.type, "request");
 		assert.equal(item["require-body"], hook.body ? "true" : undefined);
 		assert.equal(item["max-size"] !== undefined, hook.body, "读请求体的才限制大小");
@@ -196,7 +196,7 @@ test("Stash http：mitm 主机和 Surge 一致；script 每项的键和顺序同
 test("Stash：script-providers 里有每个脚本和磁贴用到的名字，地址是脚本文件；磁贴的写法对照官方文档，点一下打开设置面板", () => {
 	const all = lines(files.Stash);
 	const providers = block(files.Stash, "script-providers");
-	const expected = [...HOOKS, "panel"].flatMap(name => [`  SiriLLM.${name}:`, `    url: ${BASE}/SiriLLM.${name}.js`, "    interval: 86400"]);
+	const expected = [...HOOKS, "panel"].flatMap(name => [`  SiriZhiLian.${name}:`, `    url: ${BASE}/SiriZhiLian.${name}.js`, "    interval: 86400"]);
 	assert.deepEqual(providers, expected);
 	const declared = new Set(providers.filter(line => /^ {2}\S/.test(line)).map(line => line.trim().slice(0, -1)));
 	for (const item of stashScripts()) assert.ok(declared.has(item.name), `${item.name} 要在 script-providers 里`);
@@ -231,21 +231,21 @@ test("四个文件里的主机名一样、拦截地址都是 constants 里的那
 	}
 	const bundled = new Set(Object.keys(bundleOptions.entryPoints).map(name => `${name}.js`));
 	for (const [app, text] of Object.entries(files)) {
-		for (const file of text.match(/SiriLLM\.[a-z]+\.js/g)) assert.ok(bundled.has(file), `${app} 引用了不存在的脚本 ${file}`);
+		for (const file of text.match(/SiriZhiLian\.[a-z]+\.js/g)) assert.ok(bundled.has(file), `${app} 引用了不存在的脚本 ${file}`);
 	}
 });
 
 test("脚本路径：不给网址前缀就是文件名；前缀末尾有斜杠也不会出现双斜杠", () => {
 	const local = { loon: renderLoon({ date: "d" }), quanx: renderQuanX({}), stash: renderStash({ version: "1", date: "d" }) };
 	for (const name of HOOKS) {
-		assert.ok(local.loon.includes(`script-path=SiriLLM.${name}.js,`), `Loon ${name}`);
-		assert.ok(local.quanx.includes(` SiriLLM.${name}.js\n`), `QX ${name}`);
-		assert.ok(local.stash.includes(`    url: SiriLLM.${name}.js\n`), `Stash ${name}`);
+		assert.ok(local.loon.includes(`script-path=SiriZhiLian.${name}.js,`), `Loon ${name}`);
+		assert.ok(local.quanx.includes(` SiriZhiLian.${name}.js\n`), `QX ${name}`);
+		assert.ok(local.stash.includes(`    url: SiriZhiLian.${name}.js\n`), `Stash ${name}`);
 	}
 	const slash = { loon: renderLoon({ date: "d", scriptBase: `${BASE}/` }), quanx: renderQuanX({ scriptBase: `${BASE}/` }), stash: renderStash({ version: "1", date: "d", scriptBase: `${BASE}/` }) };
 	for (const [app, text] of Object.entries(slash)) {
-		assert.ok(text.includes(`${BASE}/SiriLLM.request.js`), app);
-		assert.ok(!/[^:]\/\/SiriLLM/.test(text) && !text.includes("dist//"), `${app} 不能有双斜杠`);
+		assert.ok(text.includes(`${BASE}/SiriZhiLian.request.js`), app);
+		assert.ok(!/[^:]\/\/SiriZhiLian/.test(text) && !text.includes("dist//"), `${app} 不能有双斜杠`);
 	}
 });
 

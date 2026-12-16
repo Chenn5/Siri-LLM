@@ -2,6 +2,8 @@
  * 脚本和模块共用的显示名称与拦截地址。
  */
 
+/** 配置文件、脚本和设备存储共用的标识。 */
+export const MODULE_ID = "SiriZhiLian";
 export const DISPLAY_NAME = "Siri 智联";
 
 /** Siri 对话接口所在的主机 */
@@ -11,15 +13,15 @@ export const OAUTH_HOST = "oauth2-open.qianwen.com";
 /** 千问生成图片后存放的主机。生成的图片也放在它名下，客户端对这个主机最放心 */
 export const IMAGE_HOST = "yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com";
 /** 本地图片的路径前缀。真实的千问图片在 .../final/日期/ 下，不会和这里冲突 */
-export const IMAGE_PATH = "/yabuli/image-generation/prod/final/siri-llm/";
+export const IMAGE_PATH = "/yabuli/image-generation/prod/final/siri-zhilian/";
 
 /** iOS 设置里「千问 > 反馈与申诉」打开的页面。打开它会直接跳到设置面板 */
 export const ENTRY_PATH = "/gateway/oauth/banned";
 /** 设置面板的地址前缀。放在账号接口所在的主机下，那个主机本来就在 MITM 名单里 */
-export const PANEL_PATH = "/siri-llm/";
+export const PANEL_PATH = "/siri-zhilian/";
 
 /** 请求模型服务时带的 User-Agent（有些中转会拦截默认的 Surge UA） */
-export const USER_AGENT = "SiriLLM/1.0 (Surge)";
+export const USER_AGENT = `${MODULE_ID}/1.0 (Surge)`;
 
 const escapeHost = host => host.replaceAll(".", String.raw`\.`);
 const escapePath = path => path.replaceAll("/", String.raw`\/`);

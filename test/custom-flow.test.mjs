@@ -39,7 +39,7 @@ async function trigger({ args, headers, body = ask() }) {
 	return { out, frames, ...joinDeltas(frames) };
 }
 
-const state = () => JSON.parse(surge.store.get("SiriLLM"));
+const state = () => JSON.parse(surge.store.get("SiriZhiLian"));
 const responsesReply = (...parts) => ({ status: "completed", error: null, output: [{ type: "message", role: "assistant", content: parts.map(text => ({ type: "output_text", text })) }] });
 const openaiReply = content => ({ choices: [{ message: { role: "assistant", content } }] });
 
@@ -180,5 +180,5 @@ test("内置服务商不受影响：中转（Claude 格式）仍然两种认证�
 	await trigger({ args: { Provider: "relay", RelayURL: `${up.url}/v1`, RelayFormat: "anthropic", RelayModel: "m", RelayKey: "k-1" } });
 	assert.equal(up.requests[0].headers["x-api-key"], "k-1");
 	assert.equal(up.requests[0].headers.authorization, "Bearer k-1");
-	assert.equal(up.requests[0].headers["user-agent"], "SiriLLM/1.0 (Surge)");
+	assert.equal(up.requests[0].headers["user-agent"], "SiriZhiLian/1.0 (Surge)");
 });

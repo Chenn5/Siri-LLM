@@ -1,18 +1,19 @@
 import { readFileSync } from "node:fs";
+import { MODULE_ID } from "./src/constants.mjs";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
 
 /**
  * esbuild 打包选项。build.mjs 和测试共用，保证测试跑的就是最终发布的那份代码。
- * 输出到 dist/，每个入口一个文件：SiriLLM.request.js、SiriLLM.account.js、SiriLLM.image.js、SiriLLM.panel.js、SiriLLM.web.js。
+ * 输出到 dist/，每个入口一个文件：SiriZhiLian.request.js、SiriZhiLian.account.js、SiriZhiLian.image.js、SiriZhiLian.panel.js、SiriZhiLian.web.js。
  */
 export const bundleOptions = {
 	entryPoints: {
-		"SiriLLM.request": "src/request.entry.mjs",
-		"SiriLLM.account": "src/account.entry.mjs",
-		"SiriLLM.image": "src/image.entry.mjs",
-		"SiriLLM.panel": "src/panel.entry.mjs",
-		"SiriLLM.web": "src/web.entry.mjs",
+		[`${MODULE_ID}.request`]: "src/request.entry.mjs",
+		[`${MODULE_ID}.account`]: "src/account.entry.mjs",
+		[`${MODULE_ID}.image`]: "src/image.entry.mjs",
+		[`${MODULE_ID}.panel`]: "src/panel.entry.mjs",
+		[`${MODULE_ID}.web`]: "src/web.entry.mjs",
 	},
 	outdir: "dist",
 	bundle: true,
@@ -26,5 +27,5 @@ export const bundleOptions = {
 	// 固定严格模式，产物不随上级目录里的 tsconfig 变
 	tsconfigRaw: { compilerOptions: { alwaysStrict: true } },
 	// 设置面板的「关于」里显示版本号（src/web-api.mjs 里读它）
-	define: { __SIRI_LLM_VERSION__: JSON.stringify(version) },
+	define: { __SIRI_ZHILIAN_VERSION__: JSON.stringify(version) },
 };

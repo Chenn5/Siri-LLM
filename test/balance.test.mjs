@@ -53,9 +53,9 @@ test("缓存：5 分钟内不重复请求，force 会重新查，过期会重新
 	assert.equal(await getBalance(deepseek(), { force: true }), "¥90.00");
 	assert.equal(up.requests.length, 2);
 
-	const state = JSON.parse(surge.store.get("SiriLLM"));
+	const state = JSON.parse(surge.store.get("SiriZhiLian"));
 	state.balance.t -= 6 * 60 * 1000;
-	surge.store.set("SiriLLM", JSON.stringify(state));
+	surge.store.set("SiriZhiLian", JSON.stringify(state));
 	amount = "80.00";
 	assert.equal(await getBalance(deepseek()), "¥80.00", "缓存过期后重新查");
 
@@ -88,8 +88,8 @@ test("连不上或超时：不抛错，返回缓存或 undefined；策略会传�
 test("缓存里只存指纹，不存密钥", async t => {
 	await fakeDeepSeek(t, () => ({ body: balanceBody(cny("7.00")) }));
 	await getBalance(deepseek("sk-secret-abcdef-0123456789"));
-	assert.ok(!surge.store.get("SiriLLM").includes("abcdef"));
-	assert.ok(!surge.store.get("SiriLLM").includes("secret"));
+	assert.ok(!surge.store.get("SiriZhiLian").includes("abcdef"));
+	assert.ok(!surge.store.get("SiriZhiLian").includes("secret"));
 });
 
 test("cachedBalance：只读缓存、不发请求；换了密钥、不支持的服务商、没有密钥、没有缓存，都是 undefined", async t => {

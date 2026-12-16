@@ -7,7 +7,7 @@ import { checkToken, issueToken, randomToken } from "./web-auth.mjs";
 import { pageHeaders, renderNoticePage, renderPanelPage } from "./web-page.mjs";
 
 /** 面板页面调用接口时，在这个请求头里带访问令牌（自定义请求头会让别的网页无法跨站发请求） */
-const TOKEN_HEADER = "x-siri-token";
+const TOKEN_HEADER = "x-sirizhilian-token";
 const EXPIRED = ["回到 iOS 设置，点千问的「反馈与申诉」。", "会重新打开设置面板。"];
 
 const reasonOf = error => error?.message ?? String(error);

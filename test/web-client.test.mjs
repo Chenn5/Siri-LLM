@@ -48,7 +48,7 @@ test("启动：先取一次状态（带令牌、不带 cookie），画出概览�
 	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
-	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-Siri-Token": "abc123" }, method: "POST", credentials: "omit" });
+	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-SiriZhiLian-Token": "abc123" }, method: "POST", credentials: "omit" });
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 sk-s…cdef");
 	assert.equal(panel.input("对话模型", "密钥").value, "");
 	assert.equal(panel.input("对话模型", "密钥").hasClass("secret"), true, "输入的密钥用圆点遮住");
@@ -802,6 +802,29 @@ test("通用设置：日志等级默认显示「警告（默认）」，选项�
 	assert.equal(panel.value("通用", "日志等级"), "调试");
 	assert.equal(panel.input("通用", "最多等待（秒）").attrs.placeholder, "60");
 	assert.equal(panel.input("通用", "账号名").value, "{model} · {balance}");
+});
+
+test("维护：空白面板确认后才复制本机设置，取消/修改草稿都不复制", async () => {
+	const old = { Provider: "openai", OpenAIModel: "gpt-6.3-astra", OpenAIKey: "test-key-saved-in-original" };
+	const panel = await openPanel({ seed: () => surge.store.set("SiriLLMSettings", JSON.stringify(old)) });
+	panel.cardButton("维护", "复制旧版设置").click();
+	assert.match(panel.dialog().textContent, /API 密钥/);
+	panel.answer("取消");
+	await panel.settle();
+	assert.deepEqual(readSettings(), {});
+	panel.type(panel.input("通用", "回答长度上限"), "100");
+	panel.cardButton("维护", "复制旧版设置").click();
+	await panel.settle();
+	assert.match(panel.toast().textContent, /有未保存的修改/);
+	assert.ok(!panel.calls.some(c => c.action === "copy-settings"));
+	panel.button("放弃").click();
+	panel.cardButton("维护", "复制旧版设置").click();
+	panel.answer("复制");
+	await panel.settle();
+	assert.deepEqual(readSettings(), old);
+	assert.equal(panel.hasButton("复制旧版设置"), false);
+	assert.equal(panel.input("对话模型", "模型").value, old.OpenAIModel);
+	assert.ok(!panel.dump().includes(old.OpenAIKey));
 });
 
 test("维护：「恢复为模块参数」先确认，点取消什么都不做；确认后清掉保存的设置和草稿；「清除统计」同理", async () => {

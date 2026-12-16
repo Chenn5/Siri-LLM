@@ -35,7 +35,7 @@ test("画图回答：事件顺序与载荷结构和真实样本一致（含图�
 	const real = read(process.env.SIRI_IMAGE_SAMPLE);
 	const ours = parseFrames(
 		buildSiriImageBody({
-			url: "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-llm/0123456789abcdef0123456789abcdef.png",
+			url: "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/yabuli/image-generation/prod/final/siri-zhilian/0123456789abcdef0123456789abcdef.png",
 			width: 1024,
 			height: 1024,
 			prompt: "a baby penguin",

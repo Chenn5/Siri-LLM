@@ -33,7 +33,7 @@ async function trigger({ args, headers, url, ...rest }) {
 	return { out, frames, ...joinDeltas(frames) };
 }
 
-const state = () => JSON.parse(surge.store.get("SiriLLM"));
+const state = () => JSON.parse(surge.store.get("SiriZhiLian"));
 /** 实际发给模型的系统提示词 = 内置（或自定义）的提示词 + 每次请求自动附上的「当前时间」一行 */
 const NOW_LINE = /^\n\n当前时间：\d{4}年\d{1,2}月\d{1,2}日 星期[日一二三四五六] \d{2}:\d{2}（UTC[+-]\d+(?::\d{2})?(?:，[^）]+)?）(?:，农历[^。]+)?。$/;
 const expectSystem = (actual, prompt) => {
@@ -235,7 +235,7 @@ test("脚本自己出了意外：请求原样放行，弹通知说明原因（�
 	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
 	t.after(() => up.close());
 	surge.reset();
-	const restore = breakStoreWrite("SiriLLM", new Error(`存储写不进去${"。".repeat(200)}`));
+	const restore = breakStoreWrite("SiriZhiLian", new Error(`存储写不进去${"。".repeat(200)}`));
 	try {
 		const { out } = await trigger({ args: relayArgs(up) });
 		assert.deepEqual(out, {}, "放行");
@@ -252,7 +252,7 @@ test("意外是 JSON 解析错误时，通知里不写原文（V8 的说明里�
 	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
 	t.after(() => up.close());
 	surge.reset();
-	const restore = breakStoreWrite("SiriLLM", new SyntaxError(`Unexpected token '你', "你好，我的银行卡号" is not valid JSON`));
+	const restore = breakStoreWrite("SiriZhiLian", new SyntaxError(`Unexpected token '你', "你好，我的银行卡号" is not valid JSON`));
 	try {
 		const { out } = await trigger({ args: relayArgs(up) });
 		assert.deepEqual(out, {});
@@ -521,7 +521,7 @@ test("画图失败：图片太大放不进 Surge 的本地存储", async t => {
 	const { json } = await trigger({ args: drawArgs(up) });
 	assert.match(json.content, /^画图失败\n绘图：中转 · img-1\n原因：图片太大（18\.1 MB）/);
 	assert.deepEqual(
-		[...surge.store.keys()].filter(key => key.startsWith("SiriLLMImage_")),
+		[...surge.store.keys()].filter(key => key.startsWith("SiriZhiLianImage_")),
 		[],
 	);
 });
@@ -930,7 +930,7 @@ test("追问：之前发过的照片跟着带上，模型接着看图回答；�
 	const first = await trigger({ args: relayArgs(up), body: siriBody([IMG, { type: "text", text: "这是什么" }]) });
 	await trigger({ args: relayArgs(up), url: FOLLOW_UP(created(first.frames)), body: followUp("它几岁了") });
 	assert.deepEqual(talkOf(up.requests[1]), [said("user", [IMG, { type: "text", text: "这是什么" }]), said("assistant", "一只猫"), said("user", "它几岁了")]);
-	assert.ok(surge.store.get("SiriLLMSessions").includes("QUJDRA=="));
+	assert.ok(surge.store.get("SiriZhiLianSessions").includes("QUJDRA=="));
 });
 
 test("视觉智能的追问：请求里只有新的一句话（抓包如此），照片从存下的前文里带上，识图提示词照用", async t => {
@@ -984,7 +984,7 @@ test("追问：模型看不见照片（deepseek-v4-pro）时不存照片，追�
 	const first = await trigger({ args, body: siriBody([IMG, { type: "text", text: "这是什么" }]) });
 	await trigger({ args, url: FOLLOW_UP(created(first.frames)), body: followUp("它几岁了") });
 	assert.deepEqual(talkOf(up.requests[1]), [said("user", `${IMAGE_GONE}\n这是什么`), said("assistant", "看不到图片"), said("user", "它几岁了")]);
-	assert.ok(!surge.store.get("SiriLLMSessions").includes("QUJDRA"), "存了也用不上的照片不留在本地");
+	assert.ok(!surge.store.get("SiriZhiLianSessions").includes("QUJDRA"), "存了也用不上的照片不留在本地");
 });
 
 test("追问：请求里自己带着之前的回答时，那就是完整的对话，不再重复接前文", async t => {
@@ -1016,7 +1016,7 @@ test("追问：存储写不进去时照样回答（只是下一次追问没有�
 	t.after(() => up.close());
 	surge.reset();
 	const { write } = globalThis.$persistentStore;
-	globalThis.$persistentStore.write = (data, key) => (key === "SiriLLMSessions" ? false : write(data, key));
+	globalThis.$persistentStore.write = (data, key) => (key === "SiriZhiLianSessions" ? false : write(data, key));
 	try {
 		const first = await trigger({ args: relayArgs(up) });
 		assert.equal(first.json.content, "好的");

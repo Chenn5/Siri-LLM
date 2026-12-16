@@ -1,4 +1,5 @@
 import { parseArgument } from "./config.mjs";
+import { MODULE_ID } from "./constants.mjs";
 import { parseCustomName, parseIds } from "./custom.mjs";
 import { Storage } from "./deps.mjs";
 
@@ -7,7 +8,7 @@ import { Storage } from "./deps.mjs";
  * 面板里保存过的项优先于模块参数；没保存过的项仍然用模块参数。
  * 不同脚本之间要共享数据，必须用同一个显式键名（Surge 的限制），和 src/state.mjs 一样。
  */
-const KEY = "SiriLLMSettings";
+const KEY = MODULE_ID + "Settings";
 
 /**
  * 读出面板里保存的设置。
@@ -34,8 +35,9 @@ export function saveSettings({ set = {}, remove = [] } = {}) {
 	const next = { ...readSettings(), ...set };
 	for (const name of remove) delete next[name];
 	pruneCustom(next);
-	if (Object.keys(next).length > 0) Storage.setItem(KEY, next);
-	else Storage.removeItem(KEY);
+	if (Object.keys(next).length > 0) {
+		if (Storage.setItem(KEY, next) === false) throw new Error("设置未能写入本机存储。");
+	} else Storage.removeItem(KEY);
 	return next;
 }
 

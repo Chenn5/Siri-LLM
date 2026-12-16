@@ -9,7 +9,7 @@ import { TOKEN_TTL } from "../src/web-auth.mjs";
 import { argString, startFakeProvider } from "./helpers.mjs";
 
 const ORIGIN = `https://${OAUTH_HOST}`;
-const TOKEN_KEY = "SiriLLMPanelToken";
+const TOKEN_KEY = "SiriZhiLianPanelToken";
 let entryLocation = "";
 
 /**
@@ -34,7 +34,7 @@ const panelUrl = () => new URL(entryLocation);
 const tokenOf = () => panelUrl().searchParams.get("t");
 /** 像面板页面一样调用接口（同站、带令牌） */
 const post = (token, action, body = {}, { headers = {}, argument } = {}) =>
-	call(`${PANEL_PATH}api/${action}`, { method: "POST", headers: { "x-siri-token": token, "sec-fetch-site": "same-origin", ...headers }, body: JSON.stringify(body), argument });
+	call(`${PANEL_PATH}api/${action}`, { method: "POST", headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin", ...headers }, body: JSON.stringify(body), argument });
 
 test("route：入口、面板页（带令牌）、接口（带操作名）、其余都是 missing", () => {
 	const cases = [
@@ -54,11 +54,11 @@ test("route：入口、面板页（带令牌）、接口（带操作名）、其
 		[`${ORIGIN}${ENTRY_PATH}/`, { kind: "missing" }],
 		[`${ORIGIN}${ENTRY_PATH}x`, { kind: "missing" }],
 		[`${ORIGIN}/gateway/oauth2/me`, { kind: "missing" }],
-		[`${ORIGIN}/siri-llm`, { kind: "missing" }],
+		[`${ORIGIN}/siri-zhilian`, { kind: "missing" }],
 		[`${ORIGIN}${PANEL_PATH}other`, { kind: "missing" }],
 		[`${ORIGIN}${PANEL_PATH}apix/state`, { kind: "missing" }],
 		[`${ORIGIN}/`, { kind: "missing" }],
-		["http://oauth2-open.qianwen.com/siri-llm/", { kind: "missing" }],
+		["http://oauth2-open.qianwen.com/siri-zhilian/", { kind: "missing" }],
 		["", { kind: "missing" }],
 		["not a url", { kind: "missing" }],
 	];
@@ -72,7 +72,7 @@ test("模块的拦截规则放行的地址，路由都认得：路由认得的�
 		assert.notEqual(route(url).kind, "missing", url);
 	}
 	// 不该拦的地址：千问自己的接口
-	for (const url of [`${ORIGIN}/gateway/oauth2/me`, `${ORIGIN}/gateway/oauth/token`, `${ORIGIN}${ENTRY_PATH}/x`, `${ORIGIN}/siri-llm`, "https://prod-yabuli.qianwen.com/siri-llm/", `http://${OAUTH_HOST}${ENTRY_PATH}`]) {
+	for (const url of [`${ORIGIN}/gateway/oauth2/me`, `${ORIGIN}/gateway/oauth/token`, `${ORIGIN}${ENTRY_PATH}/x`, `${ORIGIN}/siri-zhilian`, "https://prod-yabuli.qianwen.com/siri-zhilian/", `http://${OAUTH_HOST}${ENTRY_PATH}`]) {
 		assert.ok(!pattern.test(url), `规则不该放行 ${url}`);
 	}
 });
@@ -148,7 +148,7 @@ test("面板页：没有令牌、令牌不对、令牌过期，都只给「链�
 	assert.equal((await post(token, "state")).status, 401, "接口也一样");
 });
 
-test("接口：令牌放在 X-Siri-Token 里（不区分大小写）；正确才处理，缺失 / 错误 / 过期一律 401", async () => {
+test("接口：令牌放在 X-SiriZhiLian-Token 里（不区分大小写）；正确才处理，缺失 / 错误 / 过期一律 401", async () => {
 	surge.reset();
 	await call(ENTRY_PATH);
 	const token = tokenOf();
@@ -159,11 +159,11 @@ test("接口：令牌放在 X-Siri-Token 里（不区分大小写）；正确才
 	assert.equal(ok.headers["X-Content-Type-Options"], "nosniff");
 	assert.equal(JSON.parse(ok.body).ok, true);
 
-	const upper = await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "X-Siri-Token": token }, body: "{}" });
+	const upper = await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "X-SiriZhiLian-Token": token }, body: "{}" });
 	assert.equal(upper.status, 200, "没有 Sec-Fetch-Site 的老浏览器也能用");
 
 	const wrong = token[0] === "0" ? `1${token.slice(1)}` : `0${token.slice(1)}`;
-	for (const headers of [{}, { "x-siri-token": "" }, { "x-siri-token": wrong }, { "x-siri-token": `${token}x` }, { authorization: token }]) {
+	for (const headers of [{}, { "x-sirizhilian-token": "" }, { "x-sirizhilian-token": wrong }, { "x-sirizhilian-token": `${token}x` }, { authorization: token }]) {
 		const response = await call(`${PANEL_PATH}api/state`, { method: "POST", headers, body: "{}" });
 		assert.equal(response.status, 401, JSON.stringify(headers));
 		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "链接已过期，请回到设置里重新打开。" });
@@ -177,7 +177,7 @@ test("接口：不是 POST 一律 405；不是同站发起的（别的网页）4
 	await call(ENTRY_PATH);
 	const token = tokenOf();
 	for (const method of ["GET", "PUT", "DELETE", "OPTIONS", "HEAD"]) {
-		const response = await call(`${PANEL_PATH}api/state`, { method, headers: { "x-siri-token": token } });
+		const response = await call(`${PANEL_PATH}api/state`, { method, headers: { "x-sirizhilian-token": token } });
 		assert.equal(response.status, 405, method);
 	}
 	for (const site of ["cross-site", "same-site", "none", "weird"]) {
@@ -201,8 +201,8 @@ test("接口：正常往返；ApiError 变成对应的状态码和中文说明�
 	assert.equal(invalid.status, 400);
 	assert.match(JSON.parse(invalid.body).error, /最多等待的秒数/);
 	assert.equal((await post(token, "nope")).status, 404);
-	assert.equal((await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "x-siri-token": token, "sec-fetch-site": "same-origin" }, body: "{oops" })).status, 400);
-	assert.equal((await call(`${PANEL_PATH}api/`, { method: "POST", headers: { "x-siri-token": token } , body: "{}" })).status, 404);
+	assert.equal((await call(`${PANEL_PATH}api/state`, { method: "POST", headers: { "x-sirizhilian-token": token, "sec-fetch-site": "same-origin" }, body: "{oops" })).status, 400);
+	assert.equal((await call(`${PANEL_PATH}api/`, { method: "POST", headers: { "x-sirizhilian-token": token } , body: "{}" })).status, 404);
 });
 
 test("接口：测试模型走真实的后端流程（通过路由、令牌检查），并用保存好的设置", async t => {
@@ -256,7 +256,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 		};
 	};
 	try {
-		breakWrite("SiriLLMPanelToken");
+		breakWrite("SiriZhiLianPanelToken");
 		const entry = await call(ENTRY_PATH);
 		assert.equal(entry.status, 500);
 		assert.match(entry.body, /面板出错了：写不进去/);
@@ -269,7 +269,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 	await call(ENTRY_PATH);
 	const token = tokenOf();
 	try {
-		breakWrite("SiriLLMSettings");
+		breakWrite("SiriZhiLianSettings");
 		const response = await post(token, "save", { set: { Timeout: "70" } });
 		assert.equal(response.status, 500);
 		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "面板出错了：写不进去" });

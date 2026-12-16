@@ -4,7 +4,7 @@ import { surge } from "./surge-global.mjs";
 import { TOKEN_TTL, checkToken, issueToken, randomToken } from "../src/web-auth.mjs";
 
 const T0 = new Date("2026-11-05T08:00:00").getTime();
-const stored = () => JSON.parse(surge.store.get("SiriLLMPanelToken"));
+const stored = () => JSON.parse(surge.store.get("SiriZhiLianPanelToken"));
 
 test("randomToken：默认 32 个十六进制字符，每次都不同", () => {
 	const tokens = Array.from({ length: 50 }, () => randomToken());
@@ -49,7 +49,7 @@ test("issueToken：超过有效期没人用就换新的；时钟倒退（时间�
 test("issueToken：存储里是乱七八糟的东西时也能生成新令牌", () => {
 	for (const garbage of ["", "oops", "123", JSON.stringify({ token: "", t: T0 }), JSON.stringify({ token: "abc" }), JSON.stringify({ token: 5, t: T0 }), JSON.stringify([1, 2])]) {
 		surge.reset();
-		surge.store.set("SiriLLMPanelToken", garbage);
+		surge.store.set("SiriZhiLianPanelToken", garbage);
 		assert.match(issueToken(T0), /^[0-9a-f]{32}$/, garbage);
 	}
 });
@@ -79,7 +79,7 @@ test("checkToken：还没发过令牌 / 令牌被清掉后，什么都通不过"
 	assert.equal(checkToken("", T0), false);
 	assert.equal(checkToken("abc", T0), false);
 	const token = issueToken(T0);
-	surge.store.delete("SiriLLMPanelToken");
+	surge.store.delete("SiriZhiLianPanelToken");
 	assert.equal(checkToken(token, T0), false);
 });
 

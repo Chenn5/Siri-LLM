@@ -5,7 +5,7 @@ homepage: 'https://github.com/Chenn5/Siri-LLM'
 icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/docs/icon.png'
 category: 'AI'
 date: '2026-12-16'
-version: '1.9.1'
+version: '2.0.0'
 arguments-version: 1
 arguments:
   Provider:
@@ -246,25 +246,25 @@ http:
     - yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com
   script:
     - match: '^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$'
-      name: SiriLLM.request
+      name: SiriZhiLian.request
       type: request
       require-body: true
       max-size: 4194304
       timeout: 120
       argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
     - match: '^https:\/\/oauth2-open\.qianwen\.com\/gateway\/oauth2\/me(?:\?.*)?$'
-      name: SiriLLM.account
+      name: SiriZhiLian.account
       type: request
       timeout: 30
       argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
-    - match: '^https:\/\/yabuli-sh-prod\.oss-cn-shanghai\.aliyuncs\.com\/yabuli\/image-generation\/prod\/final\/siri-llm\/[0-9a-f]+\.(?:png|jpg|webp|gif)(?:\?.*)?$'
-      name: SiriLLM.image
+    - match: '^https:\/\/yabuli-sh-prod\.oss-cn-shanghai\.aliyuncs\.com\/yabuli\/image-generation\/prod\/final\/siri-zhilian\/[0-9a-f]+\.(?:png|jpg|webp|gif)(?:\?.*)?$'
+      name: SiriZhiLian.image
       type: request
       binary-mode: true
       timeout: 30
       argument: '{"LogLevel":${args.LogLevel|json}}'
-    - match: '^https:\/\/oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-llm\/.*)$'
-      name: SiriLLM.web
+    - match: '^https:\/\/oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-zhilian\/.*)$'
+      name: SiriZhiLian.web
       type: request
       require-body: true
       max-size: 262144
@@ -272,7 +272,7 @@ http:
       argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
 
 tiles:
-  - name: SiriLLM.panel
+  - name: SiriZhiLian.panel
     interval: 600
     title: 'Siri 智联'
     content: '点一下打开设置面板'
@@ -282,18 +282,18 @@ tiles:
     argument: '{"Provider":${args.Provider|json},"GrokKey":${args.GrokKey|json},"GrokModel":${args.GrokModel|json},"ClaudeKey":${args.ClaudeKey|json},"ClaudeModel":${args.ClaudeModel|json},"OpenAIKey":${args.OpenAIKey|json},"OpenAIModel":${args.OpenAIModel|json},"GeminiKey":${args.GeminiKey|json},"GeminiModel":${args.GeminiModel|json},"DeepSeekKey":${args.DeepSeekKey|json},"DeepSeekModel":${args.DeepSeekModel|json},"OpenAIFormat":${args.OpenAIFormat|json},"RelayURL":${args.RelayURL|json},"RelayKey":${args.RelayKey|json},"RelayModel":${args.RelayModel|json},"RelayFormat":${args.RelayFormat|json},"WebSearch":${args.WebSearch|json},"ImageProvider":${args.ImageProvider|json},"ImageModel":${args.ImageModel|json},"ImageFormat":${args.ImageFormat|json},"ImageFrameCount":${args.ImageFrameCount|json},"ImageFrameDurationMs":${args.ImageFrameDurationMs|json},"ImageQuality":${args.ImageQuality|json},"ImageSize":${args.ImageSize|json},"ImageCompression":${args.ImageCompression|json},"SystemPrompt":${args.SystemPrompt|json},"ComposePrompt":${args.ComposePrompt|json},"VisionPrompt":${args.VisionPrompt|json},"MaxTokens":${args.MaxTokens|json},"Timeout":${args.Timeout|json},"Policy":${args.Policy|json},"AccountText":${args.AccountText|json},"EnableChat":${args.EnableChat|json},"EnableCompose":${args.EnableCompose|json},"EnableVision":${args.EnableVision|json},"EnableAccount":${args.EnableAccount|json},"LogLevel":${args.LogLevel|json}}'
 
 script-providers:
-  SiriLLM.request:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriLLM.request.js
+  SiriZhiLian.request:
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.request.js
     interval: 86400
-  SiriLLM.account:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriLLM.account.js
+  SiriZhiLian.account:
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.account.js
     interval: 86400
-  SiriLLM.image:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriLLM.image.js
+  SiriZhiLian.image:
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.image.js
     interval: 86400
-  SiriLLM.web:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriLLM.web.js
+  SiriZhiLian.web:
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.web.js
     interval: 86400
-  SiriLLM.panel:
-    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriLLM.panel.js
+  SiriZhiLian.panel:
+    url: https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist/SiriZhiLian.panel.js
     interval: 86400
