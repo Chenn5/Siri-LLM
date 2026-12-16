@@ -10,6 +10,7 @@ import { SearchError, callModel, imageRejected, searchRejected, toolsRejected } 
 import { complete, log, setLogLevel } from "./log.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
+import { encodeScreenReply, parseScreenRequest } from "./screen.mjs";
 import { recallConversation, rememberConversation } from "./session.mjs";
 import { loadArgs } from "./settings.mjs";
 import { startStages } from "./stages.mjs";
@@ -51,17 +52,24 @@ const notifyPassThrough = (subtitle, body) => notify(DISPLAY_NAME, subtitle, bod
 
 /**
  * 读出请求里的消息，并判断是 Siri 对话还是写作工具里的「撰写」（见 detectRequest）。
- * @param {string|object|undefined} raw `$request.body`
+ * @param {string|object|Uint8Array|undefined} raw `$request.body`
  * @param {Record<string, string>|undefined} headers `$request.headers`（里面的 User-Agent 用来认是哪一类功能，见 features.mjs）
+ * @param {string} level 日志等级
  * @returns {{messages:{role:string,parts:object[]}[],mode:"chat"|"compose",contentKey:string,feature:"chat"|"compose"|"vision"}|null} 消息和请求种类；不是预期的格式时返回 null
  */
-function readRequest(raw, headers) {
+function readRequest(raw, headers, level) {
 	try {
-		const body = typeof raw === "string" ? parseImageJSON(raw) : raw;
-		log.debug("Siri 请求结构：", JSON.stringify(describeShape(body)));
+		const photos = raw instanceof Uint8Array ? new Map() : null;
+		const body = photos ? parseScreenRequest(raw, photos) : typeof raw === "string" ? parseImageJSON(raw) : raw;
+		if (level === "DEBUG" || level === "ALL") log.debug("Siri 请求结构：", JSON.stringify(describeShape(body)));
 		const format = { ...detectRequest(body), feature: identifyFeature(headerOf(headers, "user-agent"), body) };
 		// 只有 Siri 的话是语音转写出来的，才需要去掉「问千问」这类唤起说法；写作工具里是打字输入的要求，视觉智能是照片
 		const messages = parseSiriRequest(body, { clean: format.feature === "chat" });
+		if (photos?.size) {
+			for (const message of messages) for (const part of message.parts) {
+				if (part.type === "image" && photos.has(part.data)) part.data = photos.get(part.data);
+			}
+		}
 		return messages.length ? { messages, ...format } : null;
 	} catch {
 		return null;
@@ -240,7 +248,11 @@ export async function run() {
 		stage("解析请求");
 		const args = loadArgs();
 		setLogLevel(args.LogLevel);
-		const request = readRequest(globalThis.$request?.body, globalThis.$request?.headers);
+		const raw = globalThis.$request?.body;
+		const bytesIn = ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+			: Object.prototype.toString.call(raw) === "[object ArrayBuffer]" ? new Uint8Array(raw) : null;
+		if (bytesIn) stage("读取请求字节", { bytes: bytesIn.byteLength });
+		const request = readRequest(bytesIn ?? raw, globalThis.$request?.headers, args.LogLevel);
 		if (!request) {
 			stage("未识别请求", { end: "放行" });
 			log.warn("请求体不是预期的 Siri 格式，已原样放行");
@@ -272,8 +284,8 @@ export async function run() {
 
 		if (outcome.ok) {
 			stage("保存对话");
-			// 模型看不见照片就不存：存了也用不上，还占着本地存储
-			const talk = cfg.vision ? messages : stripImages(messages, IMAGE_GONE);
+			// 截图版只保存文字，避免在模型返回后再拷贝整张截图。
+			const talk = cfg.vision && !bytesIn ? messages : stripImages(messages, IMAGE_GONE);
 			const saved = rememberConversation(session.id, [...talk, { role: "assistant", parts: [{ type: "text", text: outcome.text }] }]);
 			if (!saved) stage("会话未能保存");
 		}
@@ -281,10 +293,11 @@ export async function run() {
 		const continueUrl = cfg.site || FALLBACK_SITE;
 		stage("打包 Siri 回复");
 		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
+		const responseBody = bytesIn ? encodeScreenReply(body) : body;
 		const trace = stage(outcome.ok ? "回复已打包" : "错误提示已打包", { end: outcome.ok ? "完成" : "失败" });
 		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error, warning: outcome.warning, search: outcome.search, sources: outcome.sources }, trace);
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
-		finish({ response: { status: 200, headers: SSE_HEADERS, body } });
+		finish({ response: { status: 200, headers: SSE_HEADERS, body: responseBody } });
 	} catch (error) {
 		stage("脚本异常", { end: "失败" });
 		log.error(reasonOf(error));

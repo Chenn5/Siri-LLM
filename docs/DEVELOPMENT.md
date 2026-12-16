@@ -98,6 +98,12 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 `parseImageJSON` 先分离无转义的大图字段，其他字段仍由标准 JSON 解析器处理。发往模型的请求先序列化文字和参数，再放回图片。生成的标准 Base64 可以直接读取尺寸和 GIF 帧数。取图时用尾块计算总长度，在最终字节数组内逐块解码。
 
+### 截图版
+
+`SiriZhiLian-Screen.sgmodule` 仅为对话请求增加 `binary-body-mode=1`。同一条规则也处理视觉智能和写作工具。参考 [Surge 请求脚本的二进制正文接口](https://manual.nssurge.com/scripting/http-request.html#binary-body-mode)。Shadowrocket 是否按字节交付正文以「读取请求字节」阶段为准。
+
+`src/screen.mjs` 分离超过 64 KiB 的 Base64 字段，保留字节视图，解码其余 JSON。`src/llm.mjs` 先序列化文字和参数，按图片出现顺序将原始 Base64 写入最终的 UTF-8 请求体，保留 JSON 中已转义的斜杠。`src/main.mjs` 仅保存文字前文，并按 UTF-8 字节返回事件流。字符串输入仍使用主版流程。
+
 ## 阶段日志
 
 `SiriZhiLianStages` 独立于请求统计。每次脚本执行生成一个本机编号，按阶段写入时间、固定名称、图片字节数和 HTTP 状态码。终态只表示脚本完成处理、失败或放行。`last.trace` 随最后一次结果保存，面板用它补全缺失的阶段。`last-answer` 仅在用户点击时读取最近保存的助手消息，普通状态查询不读取会话。`test/platform-runtime.test.mjs` 在模拟的模型请求尚未返回时拷贝持久化存储，用新面板读取，验证没有最终结果时仍能查到进度。
@@ -110,7 +116,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 
 ## 构建和发布
 
-`npm run build` 生成四个主配置、一份 4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。`.sgmodule` 在远程脚本地址后附带版本参数，本地文件名保持不变。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
+`npm run build` 生成四个主配置、截图版、4 MiB 对照模块和 `dist/` 下的五份脚本，默认引用 `https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/dist`。`.sgmodule` 在远程脚本地址后附带版本参数，本地文件名保持不变。配置文件和脚本要在同一次提交中发布。修改版本时同步更新 `package.json` 和 `package-lock.json`。
 
 部署到自己的仓库时指定脚本前缀，末尾的 `/dist` 会用于定位 `/docs/icon.png`。
 

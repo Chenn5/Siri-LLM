@@ -471,6 +471,63 @@ test("Shadowrocket：识图尚未返回时重开面板，能看到最后写入�
 	assert.ok(!JSON.stringify(failed).includes("private-error"));
 });
 
+test("Shadowrocket 截图版：当前屏幕、多图、中文和表情原样发给模型，回答按 UTF-8 返回，追问不存图", async t => {
+	const replyText = "屏幕上的数字为 25，确认 ✅";
+	const up = await startFakeProvider({ chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: replyText }] }] } }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra" });
+	const photo = url => ({ type: "image_url", image_url: { url } });
+	const a = "data:image/png;base64," + "/a+b".repeat(125000);
+	const b = "data:image/jpeg;base64," + Buffer.alloc(90001, 127).toString("base64");
+	const c = "data:image/webp;base64,QUJDRA==";
+	const query = "看看这块屏幕，解释“怎么算” 100% 🖥️";
+	const json = JSON.stringify(siriBody([photo(a), { type: "text", text: query }, photo(b), photo(c)]));
+	for (const escaped of [false, true]) {
+		if (escaped) Object.assign(rocket.globals, { TextEncoder, TextDecoder });
+		const bytes = new TextEncoder().encode(escaped ? json.replaceAll("/", "\\/") : json);
+		const part = new Uint8Array(bytes.length + 8);
+		part.set(bytes, 4);
+		const body = escaped ? bytes.buffer : part.subarray(4, -4);
+		const result = await run(rocket, "SiriZhiLian.request.js", { body, headers: { "User-Agent": "Siri (iPhone - Version 27.3.0)" } });
+		assert.ok(ArrayBuffer.isView(result.response.body));
+		assert.equal(joinDeltas(parseFrames(new TextDecoder().decode(result.response.body))).json.content, replyText);
+		const content = up.requests.at(-1).body.input[0].content;
+		assert.ok(content[0].image_url === a && content[2].image_url === b && content[3].image_url === c);
+		assert.equal(content[1].text, query);
+		assert.ok(rocket.store.get("SiriZhiLianSessions").includes(replyText));
+		assert.ok(![...rocket.store.keys()].some(key => key.startsWith("SiriZhiLianSessionPhoto_")));
+		assert.ok(!rocket.store.get("SiriZhiLianSessions").includes("base64"));
+		const [trace] = JSON.parse(rocket.store.get("SiriZhiLianStages"));
+		assert.equal(trace.steps.find(step => step.name === "读取请求字节").bytes, bytes.byteLength);
+		assert.equal(trace.steps.find(step => step.name === "收到图片").bytes, 375000 + 90001 + 4);
+		assert.ok(!JSON.stringify(trace).includes(query));
+	}
+	const text = await run(rocket, "SiriZhiLian.request.js", { body: new TextEncoder().encode(ask) });
+	assert.equal(joinDeltas(parseFrames(new TextDecoder().decode(text.response.body))).json.content, replyText);
+	assert.equal(up.requests.length, 3);
+});
+
+test("Shadowrocket 截图版：18 MB 原图完整送达，超过一个字节在本机提示，绝不重复提交", async t => {
+	const up = await startFakeProvider({ chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "好的" }] }] } }) });
+	t.after(() => up.close());
+	const rocket = createShadowrocket();
+	rocket.route = url => url.replace("https://api.openai.com", up.url);
+	saveSettings(rocket, { Provider: "openai", OpenAIKey: "test" });
+	for (const size of [18_000_000, 18_000_001]) {
+		const url = "data:image/png;base64," + Buffer.alloc(size, 1).toString("base64");
+		const body = new TextEncoder().encode(JSON.stringify(siriBody([{ type: "image_url", image_url: { url } }, { type: "text", text: "看屏幕" }])));
+		const result = await run(rocket, "SiriZhiLian.request.js", { body });
+		const reply = joinDeltas(parseFrames(new TextDecoder().decode(result.response.body))).json.content;
+		if (size === 18_000_000) {
+			assert.equal(reply, "好的");
+			assert.ok(up.requests[0].body.input[0].content[0].image_url === url);
+		} else assert.match(reply, /超过 18 MB/);
+	}
+	assert.equal(up.requests.length, 1);
+});
+
 test("Shadowrocket：Siri 对话中 18 MB 原图和提问完整到达 Responses，大图不写入追问缓存", async t => {
 	const up = await startFakeProvider({
 		chat: () => ({ body: { output: [{ type: "message", content: [{ type: "output_text", text: "已收到图片" }] }] } }),

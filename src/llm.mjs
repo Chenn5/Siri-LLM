@@ -4,6 +4,7 @@ import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
 import { log } from "./log.mjs";
 import { describeNow } from "./now.mjs";
+import { joinScreenBody } from "./screen.mjs";
 import { responsesBody, searchResult } from "./web-search.mjs";
 import { DEFAULT_AZURE_VERSION } from "./urls.mjs";
 
@@ -199,7 +200,7 @@ function asciiJSON(text) {
  * @param {string} system 系统提示词
  * @param {{role:string,parts:object[]}[]} messages 内部消息
  * @param {{maxTokens?:number,tools?:{name:string,description:string,parameters:object}[],webSearch?:string}} [options] maxTokens 覆盖 cfg.maxTokens；tools 是可以让模型调用的工具
- * @returns {{url:string,headers:Record<string,string>,body:string}} 请求
+ * @returns {{url:string,headers:Record<string,string>,body:string|Uint8Array}} 请求
  */
 export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens, tools, webSearch = cfg.webSearch } = {}) {
 	// 图片不经过整份 JSON 序列化。只分离无须转义的 Base64，保留多图和前文的原始顺序。
@@ -207,7 +208,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 	let slot;
 	const largeImage = part => part.type === "image" && part.data.length >= 65536;
 	const prepare = part => {
-		if (!largeImage(part) || /[^A-Za-z0-9+/=_-]/.test(part.data)) return part;
+		if (!largeImage(part) || (typeof part.data === "string" && /[^A-Za-z0-9+/=_-]/.test(part.data))) return part;
 		slot ??= "__photo_" + randomHex(16) + "__";
 		photos.push(part.data);
 		return { ...part, data: slot };
@@ -216,6 +217,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 	const encodeBody = body => {
 		const json = JSON.stringify(body);
 		if (!photos.length) return json;
+		if (photos.some(data => typeof data !== "string")) return joinScreenBody(asciiJSON(json).split(slot), photos);
 		let i = 0;
 		return asciiJSON(json).replaceAll(slot, () => photos[i++]);
 	};
