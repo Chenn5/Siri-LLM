@@ -2,6 +2,21 @@
  * 字节与 base64、图片格式识别。不依赖 atob / btoa / Buffer / TextDecoder，Surge 的各个脚本引擎里都能用。
  */
 
+/** 读取代理工具提供的字节，保留视图的起点和长度。 */
+export function byteView(value) {
+	if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+	return Object.prototype.toString.call(value) === "[object ArrayBuffer]" ? new Uint8Array(value) : null;
+}
+
+/** WebView 可以直接解码 UTF-8。JavaScriptCore 里按小块还原字符。 */
+export function decodeUtf8(bytes) {
+	if (typeof TextDecoder === "function") return new TextDecoder().decode(bytes);
+	const chunks = [];
+	for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)));
+	const raw = chunks.join("");
+	return /[\x80-\xff]/.test(raw) ? decodeURIComponent(escape(raw)) : raw;
+}
+
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /** 字符 → 6 位数值；同时接受 URL 安全写法的 - 和 _。不是 base64 的字符（空白、换行、= 补位）是 255 */
 const LOOKUP = (() => {

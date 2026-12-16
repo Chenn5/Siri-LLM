@@ -81,15 +81,15 @@ test("parseImageResponse：各种出错情形都给出中文原因", () => {
 	assert.throws(() => parseImageResponse(200, JSON.stringify({ data: [] })), /上游没有返回图片/);
 	assert.throws(() => parseImageResponse(200, JSON.stringify({ data: [{ b64_json: "" }] })), /上游没有返回图片/);
 	assert.throws(() => parseImageResponse(200, "<html>"), /上游返回的不是 JSON/);
-	assert.throws(() => parseImageResponse(200, "", "application/octet-stream"), /上游返回 200，但内容是空的（Content-Type: application\/octet-stream）/);
-	assert.throws(() => parseImageResponse(204, ""), /上游返回 204，但内容是空的。/);
+	assert.throws(() => parseImageResponse(200, "", "application/octet-stream"), /上游返回 200，但脚本没有读到响应正文（Content-Type: application\/octet-stream）/);
+	assert.throws(() => parseImageResponse(204, ""), /上游返回 204，但脚本没有读到响应正文。/);
 });
 
-test("generateImage：上游返回 200 但内容是空的（被防护拦了），报错里带状态码和 Content-Type", async t => {
+test("generateImage：上游返回 200 且未读到正文，报错里带状态码和 Content-Type", async t => {
 	const up = await startFakeProvider({ image: () => ({ bytes: new Uint8Array(0), type: "application/octet-stream" }) });
 	t.after(() => up.close());
 	surge.reset();
-	await assert.rejects(generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 }), /上游返回 200，但内容是空的（Content-Type: application\/octet-stream）。可能是这个入口没开放这个接口/);
+	await assert.rejects(generateImage(imageCfg(`${up.url}/v1`), "p", { timeout: 5 }), /上游返回 200，但脚本没有读到响应正文（Content-Type: application\/octet-stream）。/);
 });
 
 test("generateImage：上游直接给 base64", async t => {

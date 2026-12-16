@@ -502,11 +502,60 @@ test("Shadowrocket 截图版：当前屏幕、多图、中文和表情原样发�
 		const [trace] = JSON.parse(rocket.store.get("SiriZhiLianStages"));
 		assert.equal(trace.steps.find(step => step.name === "读取请求字节").bytes, bytes.byteLength);
 		assert.equal(trace.steps.find(step => step.name === "收到图片").bytes, 375000 + 90001 + 4);
+		assert.equal(trace.steps.find(step => step.name === "收到模型响应字节").status, 200);
 		assert.ok(!JSON.stringify(trace).includes(query));
 	}
 	const text = await run(rocket, "SiriZhiLian.request.js", { body: new TextEncoder().encode(ask) });
 	assert.equal(joinDeltas(parseFrames(new TextDecoder().decode(text.response.body))).json.content, replyText);
 	assert.equal(up.requests.length, 3);
+});
+
+test("Shadowrocket 截图版：121 KB 截图识别区分 HTTP 200 的字节回答、空正文和接口错误，每次只提交一次", async () => {
+	const url = "data:image/png;base64," + Buffer.alloc(121000, 74).toString("base64");
+	const body = new TextEncoder().encode(JSON.stringify(siriBody([{ type: "image_url", image_url: { url } }, { type: "text", text: "屏幕上写了什么" }])));
+	const text = "识别成功 ✅";
+	const json = { output: [{ type: "message", content: [{ type: "output_text", text }] }] };
+	const encoder = new TextEncoder();
+	const bytes = encoder.encode(JSON.stringify(json));
+	const padded = new Uint8Array(bytes.length + 8);
+	padded.set(bytes, 4);
+	const stream = encoder.encode('data: {"type":"response.output_text.delta","delta":"识别成功 ✅"}\n\ndata: [DONE]\n\n');
+	const error = encoder.encode('{"error":{"message":"模型无法识别这张图片"}}');
+	const empty = "上游返回 200，但脚本没有读到响应正文（Content-Type: application/json）。";
+	for (const [data, bodyBytes, name, expected, declaredBytes] of [
+		[padded.subarray(4, -4), null, "收到模型响应字节", text],
+		[bytes.buffer, null, "收到模型响应字节", text],
+		["", bytes, "收到模型响应字节", text],
+		[stream, null, "收到模型响应字节", text],
+		[JSON.stringify(json), null, "收到模型响应文本", text],
+		[json, null, "收到模型响应对象", text],
+		[new Uint8Array(), null, "未读到模型响应正文", empty, 0],
+		["", null, "未读到模型响应正文", empty, 317],
+		[undefined, null, "未读到模型响应正文", empty],
+		[error, null, "收到模型响应字节", "上游报错：模型无法识别这张图片"],
+	]) {
+		const rocket = createShadowrocket();
+		saveSettings(rocket, { Provider: "openai", OpenAIKey: "test", OpenAIModel: "gpt-6.3-astra", WebSearch: "auto" });
+		const posts = [];
+		rocket.globals.$httpClient.post = (opts, callback) => {
+			posts.push(opts);
+			const headers = { "Content-Type": data === stream ? "text/event-stream" : "application/json" };
+			if (declaredBytes != null) headers["Content-Length"] = String(declaredBytes);
+			callback(null, { status: 200, headers, bodyBytes }, data);
+		};
+		const result = await run(rocket, "SiriZhiLian.request.js", { body });
+		assert.equal(posts.length, 1);
+		assert.equal(posts[0]["binary-mode"], true);
+		const reply = joinDeltas(parseFrames(new TextDecoder().decode(result.response.body))).json.content;
+		assert.equal(reply, expected === text ? text : "请求失败\n服务商：ChatGPT · gpt-6.3-astra\n原因：" + expected);
+		const [trace] = JSON.parse(rocket.store.get("SiriZhiLianStages"));
+		const step = trace.steps.find(step => step.status === 200);
+		assert.equal(step.name, name);
+		assert.equal(step.declaredBytes, declaredBytes);
+		if (name === "收到模型响应字节") assert.equal(step.bytes, (bodyBytes ?? data).byteLength);
+		assert.equal(trace.end, expected === text ? "完成" : "失败");
+		assert.ok(!JSON.stringify(trace).includes(expected));
+	}
 });
 
 test("Shadowrocket 截图版：18 MB 原图完整送达，超过一个字节在本机提示，绝不重复提交", async t => {

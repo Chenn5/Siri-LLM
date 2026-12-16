@@ -486,7 +486,8 @@ export function client(boot) {
 			item.version ? h("p", {}, "脚本版本 " + item.version) : null,
 			item.steps.map(step => {
 				const size = step.bytes == null ? "" : step.bytes < 1e6 ? Math.ceil(step.bytes / 1000) + " KB" : (step.bytes / 1e6).toFixed(2) + " MB";
-				const detail = [step.name, size, step.status ? "HTTP " + step.status : ""].filter(Boolean).join(SEP);
+				const declared = step.declaredBytes == null ? "" : "响应头声明 " + step.declaredBytes + " B";
+				const detail = [step.name, size, step.status ? "HTTP " + step.status : "", declared].filter(Boolean).join(SEP);
 				return h("p", {}, h("span", {}, clockTime(step.t)), detail);
 			}),
 		);

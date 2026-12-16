@@ -1,8 +1,8 @@
 import { secondsLeft } from "./budget.mjs";
-import { base64ByteLength, base64ToBytes, describeImage, imageByteLength, parseImageJSON, randomHex } from "./bytes.mjs";
+import { base64ByteLength, base64ToBytes, byteView, describeImage, imageByteLength, parseImageJSON, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
+import { UpstreamError, apiRoot, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError, responseText } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL } from "./urls.mjs";
 
@@ -138,9 +138,9 @@ async function downloadImage(url, { timeout, policy }) {
 		throw new UpstreamError(`下载图片失败：${failureText(error)}`);
 	}
 	if (response.status < 200 || response.status >= 300) throw new UpstreamError(`下载图片失败：HTTP ${response.status}`, response.status);
-	const data = response.bodyBytes ?? response.body;
-	if (!ArrayBuffer.isView(data)) throw new UpstreamError("下载图片失败：拿到的不是图片数据。");
-	return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+	const data = byteView(response.bodyBytes ?? response.body);
+	if (!data) throw new UpstreamError("下载图片失败：拿到的不是图片数据。");
+	return data;
 }
 
 /**
@@ -162,7 +162,7 @@ export async function generateImage(image, prompt, { timeout, policy, stage }) {
 		throw new UpstreamError(`连不上画图服务：${failureText(error)}`);
 	}
 	stage?.("收到绘图响应", { status: response.status });
-	const result = parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	const result = parseImageResponse(response.status, responseText(response), headerOf(response.headers, "content-type"));
 	if (result.b64) {
 		const size = base64ByteLength(result.b64);
 		stage?.("检查生成图片", { bytes: size });

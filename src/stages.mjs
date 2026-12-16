@@ -19,11 +19,12 @@ export const clearStages = () => Storage.removeItem(KEY);
 /** 只传固定阶段名和数值。不写入请求、响应、地址或错误原文。 */
 export function startStages(kind) {
 	const row = { id: randomHex(12), version: VERSION, kind, steps: [] };
-	return (name, { kind, bytes, status, end } = {}) => {
+	return (name, { kind, bytes, declaredBytes, status, end } = {}) => {
 		if (kind) row.kind = kind;
 		if (end) row.end = end;
 		const step = { name, t: Date.now() };
 		if (Number.isFinite(bytes)) step.bytes = bytes;
+		if (Number.isFinite(declaredBytes)) step.declaredBytes = declaredBytes;
 		if (Number.isFinite(Number(status))) step.status = Number(status);
 		row.steps.push(step);
 		try {

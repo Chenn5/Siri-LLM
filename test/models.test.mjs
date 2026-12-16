@@ -68,7 +68,7 @@ test("parseModels：非 2xx、不是 JSON、上游报错都变成中文说明", 
 	);
 	assert.throws(() => parseModels(200, "<html>登录</html>"), /上游返回的不是 JSON：<html>登录<\/html>/);
 	assert.throws(() => parseModels(200, JSON.stringify({ error: { message: "quota" } })), /上游报错：quota/);
-	assert.throws(() => parseModels(200, "", "application/octet-stream"), /上游返回 200，但内容是空的（Content-Type: application\/octet-stream）/);
+	assert.throws(() => parseModels(200, "", "application/octet-stream"), /上游返回 200，但脚本没有读到响应正文（Content-Type: application\/octet-stream）/);
 });
 
 test("listModels：真的发一次 GET（带认证头、不带请求体），返回排好序的模型名；策略和超时照传", async t => {

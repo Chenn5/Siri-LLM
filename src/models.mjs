@@ -1,6 +1,6 @@
 import { fetch } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, requestHeaders } from "./llm.mjs";
+import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, requestHeaders, responseText } from "./llm.mjs";
 
 /** 最多返回多少个模型名（个别中转会列出上千个） */
 const MAX_MODELS = 500;
@@ -71,5 +71,5 @@ export async function listModels(source, { timeout = 15 } = {}) {
 	} catch (error) {
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	return parseModels(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	return parseModels(response.status, responseText(response), headerOf(response.headers, "content-type"));
 }

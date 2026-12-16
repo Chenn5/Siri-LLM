@@ -5,7 +5,7 @@ homepage: 'https://github.com/Chenn5/Siri-LLM'
 icon: 'https://raw.githubusercontent.com/Chenn5/Siri-LLM/main/docs/icon.png'
 category: 'AI'
 date: '2026-12-16'
-version: '2.2.2'
+version: '2.2.3'
 arguments-version: 1
 arguments:
   Provider:

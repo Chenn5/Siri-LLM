@@ -1,13 +1,4 @@
-import { randomHex } from "./bytes.mjs";
-
-/** 请求脚本的 WebView 可以直接解码 UTF-8。JavaScriptCore 里按小块还原字符。 */
-function decode(bytes) {
-	if (typeof TextDecoder === "function") return new TextDecoder().decode(bytes);
-	const chunks = [];
-	for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)));
-	const raw = chunks.join("");
-	return /[\x80-\xff]/.test(raw) ? decodeURIComponent(escape(raw)) : raw;
-}
+import { decodeUtf8, randomHex } from "./bytes.mjs";
 
 /** 提取 data URL 中的大段 Base64，保留原请求的字节视图，只把其余 JSON 解码成文字。 */
 export function parseScreenRequest(bytes, photos) {
@@ -20,7 +11,7 @@ export function parseScreenRequest(bytes, photos) {
 		const end = bytes.indexOf(34, i + marker.length);
 		const comma = bytes.indexOf(44, i + marker.length);
 		if (comma < 0 || end - comma <= 65536) continue;
-		const prefix = decode(bytes.subarray(from, comma + 1));
+		const prefix = decodeUtf8(bytes.subarray(from, comma + 1));
 		if (!/"url"\s*:\s*"data:[^";,]+;base64,$/.test(prefix)) continue;
 		const data = bytes.subarray(comma + 1, end);
 		if (!isBase64Field(data)) continue;
@@ -30,7 +21,7 @@ export function parseScreenRequest(bytes, photos) {
 		from = end;
 		i = end;
 	}
-	pieces.push(decode(bytes.subarray(from)));
+	pieces.push(decodeUtf8(bytes.subarray(from)));
 	return JSON.parse(pieces.join(""));
 }
 

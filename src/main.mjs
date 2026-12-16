@@ -1,5 +1,5 @@
 import { secondsLeft } from "./budget.mjs";
-import { parseImageJSON } from "./bytes.mjs";
+import { byteView, parseImageJSON } from "./bytes.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
 import { defaultSystemPrompt, resolveConfig } from "./config.mjs";
 import { DISPLAY_NAME, MAX_INPUT_IMAGE_BYTES } from "./constants.mjs";
@@ -249,8 +249,7 @@ export async function run() {
 		const args = loadArgs();
 		setLogLevel(args.LogLevel);
 		const raw = globalThis.$request?.body;
-		const bytesIn = ArrayBuffer.isView(raw) ? new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
-			: Object.prototype.toString.call(raw) === "[object ArrayBuffer]" ? new Uint8Array(raw) : null;
+		const bytesIn = byteView(raw);
 		if (bytesIn) stage("读取请求字节", { bytes: bytesIn.byteLength });
 		const request = readRequest(bytesIn ?? raw, globalThis.$request?.headers, args.LogLevel);
 		if (!request) {

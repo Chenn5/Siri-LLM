@@ -1,4 +1,4 @@
-import { randomHex } from "./bytes.mjs";
+import { byteView, decodeUtf8, randomHex } from "./bytes.mjs";
 import { USER_AGENT } from "./constants.mjs";
 import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
@@ -268,10 +268,31 @@ export function errorMessage(body) {
 	return message.replace(/\s+/g, " ").slice(0, 200) || "（没有内容）";
 }
 
-/** 「内容不是 JSON」的报错；内容是空的时单独说明，多半是入口没开放这个接口，或被它前面的防护拦了 */
+/** 代理工具可能在 body 或 bodyBytes 交回 UTF-8 字节，JSON 和事件流共用这条读取路径。 */
+export function responseText({ body, bodyBytes, status, headers }, stage) {
+	const data = body?.length || body?.byteLength ? body : bodyBytes ?? body;
+	if (typeof data === "string" && data.length) {
+		stage?.("收到模型响应文本", { status });
+		return data;
+	}
+	const bytes = byteView(data);
+	if (bytes?.length) {
+		stage?.("收到模型响应字节", { status, bytes: bytes.byteLength });
+		return decodeUtf8(bytes);
+	}
+	if (!bytes && data && typeof data === "object") {
+		stage?.("收到模型响应对象", { status });
+		return JSON.stringify(data);
+	}
+	const length = headerOf(headers, "content-length");
+	stage?.("未读到模型响应正文", { status, declaredBytes: /^\d+$/.test(length) ? Number(length) : undefined });
+	return "";
+}
+
+/** 空响应只说明脚本读到的状态和类型。 */
 export function notJsonError(status, body, contentType = "") {
 	if (body.trim()) return new UpstreamError(`上游返回的不是 JSON：${errorMessage(body)}`);
-	return new UpstreamError(`上游返回 ${status}，但内容是空的${contentType ? `（Content-Type: ${contentType}）` : ""}。可能是这个入口没开放这个接口，或被它前面的防护拦了。`);
+	return new UpstreamError(`上游返回 ${status}，但脚本没有读到响应正文${contentType ? `（Content-Type: ${contentType}）` : ""}。`);
 }
 
 /**
@@ -347,7 +368,7 @@ function extractReply(json) {
  * 解析模型返回的内容。个别中转站无视 stream:false 仍返回 SSE，优先读取包含完整工具结果的 response.completed 事件。
  * @param {number} status HTTP 状态码
  * @param {string} body 响应体文本
- * @param {string} [contentType] 响应的 Content-Type（只用在「内容是空的」的报错里）
+ * @param {string} [contentType] 响应的 Content-Type（未读到正文时显示）
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  * @throws {UpstreamError} 状态码不是 2xx、内容不是 JSON、或上游返回了错误信息时
  */
@@ -431,17 +452,16 @@ export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeou
 		cfg.stage?.("发起模型请求");
 		const hasImage = messages.some(message => message.parts.some(part => part.type === "image"));
 		response = await fetchWithRetry(
-			{ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(cfg.policy && { policy: cfg.policy }) },
+			{ url: request.url, method: "POST", headers: request.headers, body: request.body, timeout, ...(ArrayBuffer.isView(request.body) && { "binary-mode": true }), ...(cfg.policy && { policy: cfg.policy }) },
 			{ dropped: hasImage ? DROPPED : TEXT_DROPPED, stage: cfg.stage },
 		);
 	} catch (error) {
 		cfg.stage?.(TEXT_DROPPED.test(failureText(error)) ? "模型连接中断" : "模型网络请求失败");
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	cfg.stage?.("收到模型响应", { status: response.status });
 	let reply;
 	try {
-		reply = parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+		reply = parseResponse(response.status, responseText(response, cfg.stage), headerOf(response.headers, "content-type"));
 	} catch (error) {
 		if (webSearch === "required" || (webSearch === "auto" && (searchRejected(error) || toolsRejected(error)))) {
 			throw new SearchError("搜索请求失败。" + failureText(error), error.status);

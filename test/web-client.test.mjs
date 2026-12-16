@@ -215,11 +215,11 @@ test("阶段日志：中断记录独立于最近请求，能刷新、展开和�
 	assert.match(panel.section("最近请求").textContent, /还没有请求/);
 	assert.match(logs().querySelector("summary").textContent, /视觉.*发起模型请求.*未结束/);
 	assert.match(logs().querySelector("details").textContent, /18\.00 MB/);
-	step("收到模型响应", { status: 200 });
-	step("已生成回复", { end: "完成" });
+	step("未读到模型响应正文", { status: 200, declaredBytes: 0 });
+	step("错误提示已打包", { end: "失败" });
 	panel.cardButton("阶段日志", "刷新").click();
 	await panel.settle();
-	assert.match(logs().textContent, /已生成回复.*完成.*HTTP 200/);
+	assert.match(logs().textContent, /错误提示已打包.*失败.*未读到模型响应正文.*HTTP 200.*响应头声明 0 B/);
 	panel.cardButton("维护", "清除统计").click();
 	panel.answer("清除");
 	await panel.settle();

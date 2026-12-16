@@ -159,11 +159,11 @@ test("parseResponse：错误会变成可读的中文信息，并带上状态码"
 
 test("notJsonError：有内容时给原文；内容是空的（200 / 204 / 只有空白）时说明状态码，有 Content-Type 就带上", () => {
 	assert.equal(notJsonError(200, "<html>登录</html>", "text/html").message, "上游返回的不是 JSON：<html>登录</html>");
-	assert.equal(notJsonError(200, "", "application/octet-stream").message, "上游返回 200，但内容是空的（Content-Type: application/octet-stream）。可能是这个入口没开放这个接口，或被它前面的防护拦了。");
-	assert.equal(notJsonError(204, " \n ").message, "上游返回 204，但内容是空的。可能是这个入口没开放这个接口，或被它前面的防护拦了。");
+	assert.equal(notJsonError(200, "", "application/octet-stream").message, "上游返回 200，但脚本没有读到响应正文（Content-Type: application/octet-stream）。");
+	assert.equal(notJsonError(204, " \n ").message, "上游返回 204，但脚本没有读到响应正文。");
 	assert.ok(notJsonError(200, "") instanceof UpstreamError);
-	assert.throws(() => parseResponse(200, "", "text/plain"), /上游返回 200，但内容是空的（Content-Type: text\/plain）/);
-	assert.throws(() => parseResponse(204, ""), /上游返回 204，但内容是空的。/);
+	assert.throws(() => parseResponse(200, "", "text/plain"), /上游返回 200，但脚本没有读到响应正文（Content-Type: text\/plain）/);
+	assert.throws(() => parseResponse(204, ""), /上游返回 204，但脚本没有读到响应正文。/);
 	assert.throws(() => parseResponse(500, "", "text/plain"), /上游返回 500：（没有内容）/, "非 2xx 的空内容还是老说法");
 });
 
